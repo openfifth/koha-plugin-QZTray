@@ -12,6 +12,8 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
 ### Added
 
 - Per-PC printer overrides, keyed by the hostname QZ Tray reports for the till PC. A printer remembered for a PC applies only on that PC and takes priority over the register setting. Overrides are listed (and can be removed) in a new "PC-specific printers" section of the configuration page.
@@ -126,7 +128,8 @@ along with the comparison links — do not edit the heading or the links by hand
 - Debug mode for troubleshooting
 - Integration with Koha POS payment workflows
 
-[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.2.4...HEAD
+[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.2.4...v1.3.0
 [1.2.4]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.2.1...v1.2.2
