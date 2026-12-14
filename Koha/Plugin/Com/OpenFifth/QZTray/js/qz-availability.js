@@ -17,10 +17,17 @@
     // the user must click before the socket completes — can raise it.
     var DEFAULT_AVAILABILITY_TIMEOUT_MS = 1500;
 
+    // How long a "QZ unavailable" verdict is trusted before we try again. This
+    // keeps the fast-fail behaviour (no repeated multi-second connection
+    // attempts on every click while QZ is down) without a single transient
+    // failure disabling the drawer until the page is reloaded.
+    var UNAVAILABLE_COOLDOWN_MS = 30000;
+
     function QZAvailability(config, auth) {
         this.config = config;
         this.auth = auth;
         this.available = undefined; // undefined = not checked, true = available, false = unavailable
+        this.unavailableSince = 0;  // timestamp of the last "unavailable" verdict
         this.checkInProgress = false;
         this.checkPromise = null;
     }
@@ -64,7 +71,7 @@
                 function settle(value) {
                     if (settled) return;
                     settled = true;
-                    self.available = value;
+                    self._setAvailable(value);
                     self.checkInProgress = false;
                     resolve(value);
                 }
@@ -91,7 +98,7 @@
                         // Late success after timeout still updates the cache so
                         // the next popDrawer call sees the correct state, even
                         // if we already resolved false to the UI.
-                        self.available = true;
+                        self._setAvailable(true);
 
                         // Keep the socket open so drawer/discovery operations can
                         // reuse it — this avoids a second "Allow" trust prompt and
@@ -116,7 +123,17 @@
          * Returns: true if available, false if unavailable, undefined if not yet checked
          */
         isAvailable: function() {
+            // An "unavailable" verdict expires after a cooldown; afterwards we
+            // report "unknown" so the caller attempts a fresh connection.
+            if (this.available === false && Date.now() - this.unavailableSince >= UNAVAILABLE_COOLDOWN_MS) {
+                return undefined;
+            }
             return this.available;
+        },
+
+        _setAvailable: function(value) {
+            this.available = value;
+            this.unavailableSince = (value === false) ? Date.now() : 0;
         },
 
         /**
@@ -126,7 +143,7 @@
             if (window.qzConfig.debugMode) {
                 console.log('QZ Tray: Forcing availability recheck');
             }
-            this.available = undefined;
+            this._setAvailable(undefined);
             this.checkInProgress = false;
             this.checkPromise = null;
             return this.checkAvailability();
@@ -139,7 +156,7 @@
             if (window.qzConfig.debugMode) {
                 console.log('QZ Tray: Marked as unavailable');
             }
-            this.available = false;
+            this._setAvailable(false);
         },
 
         /**
