@@ -73,10 +73,10 @@
                 var saveCb = document.createElement('input');
                 saveCb.type = 'checkbox';
                 saveCb.id = 'qz-picker-save';
-                saveCb.checked = true;
+                saveCb.checked = false; // opt-in: never remember a choice unless asked
                 var saveLbl = document.createElement('label');
                 saveLbl.htmlFor = 'qz-picker-save';
-                saveLbl.textContent = ' Remember this printer for this register';
+                saveLbl.textContent = ' Remember this printer for this PC';
                 saveLbl.style.marginLeft = '6px';
                 saveWrap.appendChild(saveCb);
                 saveWrap.appendChild(saveLbl);

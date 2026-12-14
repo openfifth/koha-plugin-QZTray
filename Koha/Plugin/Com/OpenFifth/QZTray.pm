@@ -187,6 +187,14 @@ sub configure {
         return;
     }
 
+    # Handle removal of a per-PC printer override (value: "<register_id>|<hostname>")
+    if ( my $clear_override = $cgi->param('clear_pc_override') ) {
+        my ( $override_register, $override_host ) = split /\|/, $clear_override, 2;
+        $self->_clear_pc_printer_override( $override_host, $override_register );
+        print $cgi->redirect("/cgi-bin/koha/plugins/run.pl?class=" . ref($self) . "&method=configure");
+        return;
+    }
+
     unless ( $cgi->param('save') || $cgi->param('upload_certificates') || $cgi->param('save_printer_config') ) {
         my $template =
           $self->get_template( { file => 'templates/configure.tt' } );
@@ -268,6 +276,8 @@ sub configure {
         my $discovery_mode = $self->retrieve_data('discovery_mode') || 0;
         my $auto_submit_after_drawer = $self->retrieve_data('auto_submit_after_drawer') || 0;
         my $availability_timeout_ms = $self->_availability_timeout_ms;
+        my $auto_remember_pc_printer = $self->retrieve_data('auto_remember_pc_printer') || 0;
+        my $pc_overrides = $self->_get_pc_printer_override_list();
 
         # Prepare unified debug display (shown in debug mode). Printer discovery
         # and QZ Tray connection/drawer diagnostics share the same branch ->
@@ -375,6 +385,8 @@ sub configure {
             discovery_mode => $discovery_mode,
             auto_submit_after_drawer => $auto_submit_after_drawer,
             availability_timeout_ms => $availability_timeout_ms,
+            auto_remember_pc_printer => $auto_remember_pc_printer,
+            pc_overrides => $pc_overrides,
             debug_data => $debug_data,
             debug_has_failures => $debug_has_failures,
             printer_discovery_data => $discovery,
@@ -500,6 +512,7 @@ sub configure {
             my $debug_mode = $cgi->param('debug_mode') ? 1 : 0;
             my $discovery_mode = $cgi->param('discovery_mode') ? 1 : 0;
             my $auto_submit_after_drawer = $cgi->param('auto_submit_after_drawer') ? 1 : 0;
+            my $auto_remember_pc_printer = $cgi->param('auto_remember_pc_printer') ? 1 : 0;
 
             # Availability probe timeout (ms) — clamp to sane range, default on invalid
             my $availability_timeout_ms = $cgi->param('availability_timeout_ms');
@@ -518,6 +531,7 @@ sub configure {
                     debug_mode => $debug_mode,
                     discovery_mode => $discovery_mode,
                     auto_submit_after_drawer => $auto_submit_after_drawer,
+                    auto_remember_pc_printer => $auto_remember_pc_printer,
                     availability_timeout_ms => $availability_timeout_ms,
                 }
             );
@@ -669,9 +683,11 @@ sub _generate_qz_js {
     my $discovery_mode = $self->retrieve_data('discovery_mode') || 0;
     my $auto_submit_after_drawer = $self->retrieve_data('auto_submit_after_drawer') || 0;
     my $availability_timeout_ms = $self->_availability_timeout_ms;
+    my $auto_remember_pc_printer = $self->retrieve_data('auto_remember_pc_printer') || 0;
 
     # Properly escape JavaScript strings
     my $mappings_json = $self->_escape_js_string(JSON::encode_json($mappings_data));
+    my $pc_overrides_json = $self->_escape_js_string(JSON::encode_json($self->_get_pc_printer_overrides()));
     my $current_register_escaped = $self->_escape_js_string($current_register);
     my $printer_support_json = $self->_escape_js_string($self->_get_printer_support_mapping_json());
 
@@ -696,6 +712,8 @@ sub _generate_qz_js {
 window.qzConfig = {
     apiBase: '$api_base',
     registerMappings: JSON.parse('$mappings_json'),
+    pcPrinterOverrides: JSON.parse('$pc_overrides_json'),
+    autoRememberPcPrinter: $auto_remember_pc_printer,
     currentRegister: '$current_register_escaped',
     debugMode: $debug_mode,
     discoveryMode: $discovery_mode,
@@ -1440,47 +1458,141 @@ sub _log_connection_failure {
     });
 }
 
-=head3 _set_register_printer_mapping
+=head3 _sanitize_hostname
 
-Persist a register -> printer mapping chosen at the till. Validates the register
-exists and sanitises the printer name. Returns the stored (sanitised) printer
-name on success, or undef on invalid input / unknown register.
-
-    my $saved = $self->_set_register_printer_mapping($register_id, $printer);
+Normalise a PC hostname (as reported by QZ Tray) for use as a mapping key:
+lower-cased (Windows hostnames are case-insensitive) and restricted to
+characters that are valid in a hostname. Returns '' for unusable input.
 
 =cut
 
-sub _set_register_printer_mapping {
-    my ($self, $register_id, $printer) = @_;
+sub _sanitize_hostname {
+    my ($self, $hostname) = @_;
 
+    return '' unless defined $hostname;
+    $hostname = lc $hostname;
+    $hostname =~ s/[^a-z0-9._-]//g;
+    $hostname = substr($hostname, 0, 255) if length($hostname) > 255;
+
+    return $hostname;
+}
+
+=head3 _get_pc_printer_overrides
+
+Return the per-PC printer overrides as a hashref of
+C<< { hostname => { register_id => printer } } >>.
+
+=cut
+
+sub _get_pc_printer_overrides {
+    my ($self) = @_;
+
+    my $json = $self->retrieve_data('pc_printer_overrides') || '{}';
+    my $overrides = {};
+    eval { $overrides = decode_json($json); };
+
+    return ref($overrides) eq 'HASH' ? $overrides : {};
+}
+
+=head3 _get_pc_printer_override_list
+
+Flat, display-ready list of overrides (hostname, register, printer), sorted by
+hostname then register. Registers that no longer exist are still listed so the
+admin can remove them.
+
+=cut
+
+sub _get_pc_printer_override_list {
+    my ($self) = @_;
+
+    my $overrides = $self->_get_pc_printer_overrides();
+    my @list;
+    foreach my $hostname ( sort keys %$overrides ) {
+        next unless ref $overrides->{$hostname} eq 'HASH';
+        foreach my $register_id ( sort { $a <=> $b } grep { /^\d+$/ } keys %{ $overrides->{$hostname} } ) {
+            my $register = Koha::Cash::Registers->find($register_id);
+            push @list, {
+                hostname      => $hostname,
+                register_id   => $register_id,
+                register_name => $register ? $register->name : '(register removed)',
+                printer       => $overrides->{$hostname}->{$register_id},
+            };
+        }
+    }
+
+    return \@list;
+}
+
+=head3 _set_pc_printer_override
+
+Persist a printer chosen at a specific PC (identified by the hostname QZ Tray
+reports) for a given register. Validates the register exists and sanitises the
+hostname and printer name. Returns the stored printer name, or undef on invalid
+input / unknown register.
+
+    my $saved = $self->_set_pc_printer_override($hostname, $register_id, $printer);
+
+=cut
+
+sub _set_pc_printer_override {
+    my ($self, $hostname, $register_id, $printer) = @_;
+
+    $hostname = $self->_sanitize_hostname($hostname);
+    return unless length $hostname;
     return unless defined $register_id && $register_id =~ /^\d+$/;
     return unless defined $printer && length $printer;
 
     # Validate the register actually exists
-    my $register = Koha::Cash::Registers->find($register_id);
-    return unless $register;
+    return unless Koha::Cash::Registers->find($register_id);
 
     my $clean = $self->_sanitize_printer_name($printer);
     return unless defined $clean && length $clean;
 
-    my $mappings_json = $self->retrieve_data('register_printer_mappings') || '{}';
-    my $mappings = {};
-    eval { $mappings = decode_json($mappings_json); };
-    $mappings = {} unless ref($mappings) eq 'HASH';
+    my $overrides = $self->_get_pc_printer_overrides();
+    $overrides->{$hostname} = {} unless ref $overrides->{$hostname} eq 'HASH';
+    $overrides->{$hostname}->{$register_id} = $clean;
 
-    $mappings->{$register_id} = $clean;
+    $self->store_data({ pc_printer_overrides => JSON::encode_json($overrides) });
 
-    $self->store_data({
-        register_printer_mappings => JSON::encode_json($mappings)
-    });
-
-    $self->_log_event('info', 'Register printer mapping set inline', {
-        action      => 'set_register_printer',
+    $self->_log_event('info', 'PC printer override set', {
+        action      => 'set_pc_printer',
+        hostname    => $hostname,
         register_id => $register_id,
         printer     => $clean,
     });
 
     return $clean;
+}
+
+=head3 _clear_pc_printer_override
+
+Remove one PC/register printer override. Returns true if something was removed.
+
+=cut
+
+sub _clear_pc_printer_override {
+    my ($self, $hostname, $register_id) = @_;
+
+    $hostname = $self->_sanitize_hostname($hostname);
+    return 0 unless length $hostname;
+    return 0 unless defined $register_id && $register_id =~ /^\d+$/;
+
+    my $overrides = $self->_get_pc_printer_overrides();
+    return 0 unless ref $overrides->{$hostname} eq 'HASH'
+        && exists $overrides->{$hostname}->{$register_id};
+
+    delete $overrides->{$hostname}->{$register_id};
+    delete $overrides->{$hostname} unless %{ $overrides->{$hostname} };
+
+    $self->store_data({ pc_printer_overrides => JSON::encode_json($overrides) });
+
+    $self->_log_event('info', 'PC printer override cleared', {
+        action      => 'clear_pc_printer',
+        hostname    => $hostname,
+        register_id => $register_id,
+    });
+
+    return 1;
 }
 
 =head3 _get_connection_failures

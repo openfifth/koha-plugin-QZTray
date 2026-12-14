@@ -448,10 +448,10 @@
       }
     }
   },
-  "/set-register-printer": {
+  "/set-pc-printer": {
     "post": {
-      "x-mojo-to": "Com::OpenFifth::QZTray::Controllers::Auth#setRegisterPrinter",
-      "operationId": "setRegisterPrinter",
+      "x-mojo-to": "Com::OpenFifth::QZTray::Controllers::Auth#setPcPrinter",
+      "operationId": "setPcPrinter",
       "tags": [
         "qztray-config"
       ],
@@ -466,20 +466,25 @@
           "name": "body",
           "in": "body",
           "required": true,
-          "description": "Register to printer mapping to persist",
+          "description": "PC-specific printer choice to persist",
           "schema": {
             "type": "object",
             "required": [
+              "hostname",
               "printer"
             ],
             "properties": {
+              "hostname": {
+                "type": "string",
+                "description": "Hostname of the PC as reported by QZ Tray"
+              },
               "register_id": {
                 "type": "string",
-                "description": "Register ID to map (falls back to session register if omitted)"
+                "description": "Register the choice applies to (falls back to session register if omitted)"
               },
               "printer": {
                 "type": "string",
-                "description": "Printer name to use for this register"
+                "description": "Printer name to use on this PC for this register"
               }
             }
           }
@@ -487,7 +492,7 @@
       ],
       "responses": {
         "200": {
-          "description": "Mapping saved successfully",
+          "description": "Override saved successfully",
           "schema": {
             "type": "object",
             "properties": {
@@ -497,11 +502,15 @@
               },
               "register_id": {
                 "type": "string",
-                "description": "Register the mapping was saved for"
+                "description": "Register the override was saved for"
               },
               "printer": {
                 "type": "string",
                 "description": "Sanitised printer name that was stored"
+              },
+              "hostname": {
+                "type": "string",
+                "description": "Normalised hostname the override was saved for"
               }
             }
           }

@@ -188,110 +188,235 @@
          * Classify a drawer-operation failure for diagnostics.
          */
         _drawerFailureType: function(error) {
-            var msg = (error && error.message) ? error.message : '';
-            if (msg.toLowerCase().indexOf('printer') !== -1) {
-                return 'printer_not_found';
+            var type = QZMessaging.classifyError(error);
+            return (type === 'certificate') ? 'error' : type;
+        },
+
+        /**
+         * The supported-printer pattern a printer name matches ('' if none).
+         */
+        _matchedPattern: function(printer) {
+            if (!printer || typeof printer !== 'string') {
+                return '';
             }
-            if (msg.indexOf('WebSocket') !== -1) {
-                return 'websocket';
+            var printerLower = printer.toLowerCase();
+            var supportMapping = window.qzConfig.printerSupport;
+            for (var pattern in supportMapping) {
+                if (pattern === '_default') continue;
+                if (printerLower.indexOf(pattern.toLowerCase()) !== -1) {
+                    return pattern;
+                }
             }
-            return 'error';
+            return '';
+        },
+
+        /**
+         * Hostname of this PC as reported by QZ Tray, normalised like the
+         * server keys. '' if it cannot be determined (older QZ, permission
+         * denied) — callers then simply skip the per-PC features.
+         */
+        _getHostname: function() {
+            var self = this;
+            if (this._hostname) {
+                return Promise.resolve(this._hostname);
+            }
+            return Promise.resolve()
+                .then(function() { return qz.networking.hostname(); })
+                .then(function(host) {
+                    self._hostname = self.config.normaliseHostname(host);
+                    return self._hostname;
+                })
+                .catch(function(err) {
+                    if (window.qzConfig.debugMode) {
+                        console.log('QZ Tray: Could not determine PC hostname:', err);
+                    }
+                    return '';
+                });
+        },
+
+        _listPrinters: function() {
+            return qz.printers.find().then(function(printers) {
+                if (!Array.isArray(printers)) {
+                    printers = printers ? [printers] : [];
+                }
+                return printers;
+            });
+        },
+
+        /**
+         * Strip Windows' duplicate-queue suffix ("(Copy 1)") and compare
+         * case-insensitively.
+         */
+        _normalisePrinterName: function(name) {
+            return String(name || '').replace(/\s*\(copy(?:\s*\d+)?\)\s*$/i, '').trim().toLowerCase();
         },
 
         /**
          * Get printer to use for this operation.
          *
          * Order of preference:
-         *  1. The register's configured mapping, if any.
-         *  2. If exactly one supported printer is detected, use it and remember
-         *     it for this register.
+         *  1. A printer remembered for THIS PC (by hostname) for this register,
+         *     then the register's configured mapping. If that named printer
+         *     isn't installed on this PC, fall back (see _resolvePinned)
+         *     instead of failing.
+         *  2. No mapping: if exactly one supported printer is detected, use it.
+         *     It is only remembered (for this PC, never for the register) when
+         *     the admin has enabled "automatically remember the printer".
          *  3. If several supported printers are detected, ask the operator to
-         *     choose (and optionally remember the choice).
-         *  4. Otherwise fall back to the system default printer, preserving the
-         *     prior behaviour (and its "printer not found" warning) when nothing
-         *     supported is attached.
+         *     choose; remembering the choice (for this PC) is opt-in.
+         *  4. Otherwise use the system default printer, preserving the prior
+         *     behaviour when nothing supported is attached.
          */
         _getPrinter: function() {
             var self = this;
 
-            var selectedPrinter = this.config.getPrinter();
-            if (selectedPrinter) {
-                return Promise.resolve(selectedPrinter);
-            }
+            return this._getHostname().then(function(hostname) {
+                var pinned = self.config.getPrinter(hostname);
 
-            return qz.printers.find().then(function(printers) {
-                if (!Array.isArray(printers)) {
-                    printers = printers ? [printers] : [];
-                }
-
-                var supported = printers.filter(function(p) {
-                    return self.isSupportedPrinter(p);
-                });
-
-                if (window.qzConfig.debugMode) {
-                    console.log('QZ Tray: No register mapping; supported printers detected:', supported);
-                }
-
-                if (supported.length === 1) {
-                    var only = supported[0];
-                    if (window.qzConfig.debugMode) {
-                        console.log('QZ Tray: Auto-selecting the only supported printer:', only);
+                return self._listPrinters().then(function(printers) {
+                    if (pinned) {
+                        return self._resolvePinned(pinned, printers);
                     }
-                    self._saveRegisterPrinter(only);
-                    return only;
-                }
-
-                if (supported.length > 1 && self.picker) {
-                    return self.picker.pick(supported).then(function(result) {
-                        if (result && result.save) {
-                            self._saveRegisterPrinter(result.printer);
-                        }
-                        return result.printer;
-                    });
-                }
-
-                // Nothing supported found — fall back to the system default.
-                return qz.printers.getDefault();
+                    return self._chooseUnmapped(printers);
+                }, function(err) {
+                    // Couldn't enumerate printers: if we have a pinned name just
+                    // try it and let any real failure surface from the print.
+                    if (pinned) {
+                        return pinned;
+                    }
+                    throw err;
+                });
             });
         },
 
         /**
-         * Persist a register -> printer mapping chosen at the till so future
-         * operations skip discovery/selection. Fire-and-forget; also updates the
-         * in-memory mapping so we don't re-prompt during this session.
+         * Resolve a configured printer name against what this PC actually has.
+         * Fallback order:
+         *  1. exact name
+         *  2. same name ignoring a "(Copy n)" suffix
+         *  3. the single installed printer of the same supported model
+         *  4. the OS default printer, but only if it is a supported model
+         * Otherwise reject with a "Printer not found" error. A fallback is used
+         * for this operation only and is never saved.
          */
-        _saveRegisterPrinter: function(printer) {
-            var registerId = this.config.getCurrentRegister ? this.config.getCurrentRegister() : '';
-            if (!registerId || !printer) {
-                return; // Nothing to persist without a register context
+        _resolvePinned: function(pinned, printers) {
+            var self = this;
+
+            if (printers.indexOf(pinned) !== -1) {
+                return pinned;
             }
 
-            // Optimistically update the in-memory mapping first.
-            if (this.config.registerMappings) {
-                this.config.registerMappings[registerId] = printer;
+            var use = function(printer, how) {
+                if (window.qzConfig.debugMode) {
+                    console.log('QZ Tray: Configured printer "' + pinned + '" not on this PC; using "' + printer + '" (' + how + ')');
+                }
+                return printer;
+            };
+
+            var normalised = this._normalisePrinterName(pinned);
+            var sameName = printers.filter(function(p) {
+                return self._normalisePrinterName(p) === normalised;
+            }).sort();
+            if (sameName.length) {
+                return use(sameName[0], 'same name, different copy suffix');
             }
+
+            var pattern = this._matchedPattern(pinned);
+            if (pattern) {
+                var sameModel = printers.filter(function(p) {
+                    return self._matchedPattern(p) === pattern;
+                });
+                if (sameModel.length === 1) {
+                    return use(sameModel[0], 'same printer model');
+                }
+            }
+
+            return qz.printers.getDefault().then(function(def) {
+                if (def && self.isSupportedPrinter(def)) {
+                    return use(def, 'system default');
+                }
+                throw new Error('Printer not found: "' + pinned + '" is not installed on this PC and no suitable fallback printer was found');
+            });
+        },
+
+        /**
+         * No printer configured for this PC/register: pick one from what is
+         * installed (see _getPrinter for the order).
+         */
+        _chooseUnmapped: function(printers) {
+            var self = this;
+
+            var supported = printers.filter(function(p) {
+                return self.isSupportedPrinter(p);
+            });
+
+            if (window.qzConfig.debugMode) {
+                console.log('QZ Tray: No printer mapping; supported printers detected:', supported);
+            }
+
+            if (supported.length === 1) {
+                var only = supported[0];
+                if (window.qzConfig.autoRememberPcPrinter) {
+                    self._savePcPrinter(only);
+                }
+                return only;
+            }
+
+            if (supported.length > 1 && self.picker) {
+                return self.picker.pick(supported).then(function(result) {
+                    // Keep the choice for this page regardless, so the operator
+                    // isn't asked again on the same page; persist only if asked.
+                    self._rememberInMemory(result.printer);
+                    if (result.save) {
+                        self._savePcPrinter(result.printer);
+                    }
+                    return result.printer;
+                });
+            }
+
+            // Nothing supported found — fall back to the system default.
+            return qz.printers.getDefault();
+        },
+
+        _rememberInMemory: function(printer) {
+            this.config.setPcPrinter(this._hostname, this.config.getCurrentRegister(), printer);
+        },
+
+        /**
+         * Persist a printer choice for THIS PC (keyed by hostname) and the
+         * current register. Never changes the register-wide setting.
+         * Fire-and-forget.
+         */
+        _savePcPrinter: function(printer) {
+            var registerId = this.config.getCurrentRegister ? this.config.getCurrentRegister() : '';
+            var hostname = this._hostname;
+            if (!registerId || !hostname || !printer) {
+                return; // Nothing to persist without a register and PC identity
+            }
+
+            this._rememberInMemory(printer);
 
             try {
-                fetch(this.config.getApiUrl('/set-register-printer'), {
+                fetch(this.config.getApiUrl('/set-pc-printer'), {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
                         'Accept': 'application/json'
                     },
                     credentials: 'same-origin',
-                    body: JSON.stringify({ register_id: String(registerId), printer: printer })
+                    body: JSON.stringify({ hostname: hostname, register_id: String(registerId), printer: printer })
                 }).then(function(response) {
                     if (window.qzConfig.debugMode && response.ok) {
-                        console.log('QZ Tray: Saved register printer mapping:', printer);
+                        console.log('QZ Tray: Saved PC printer:', printer);
                     }
                 }).catch(function(err) {
                     if (window.qzConfig.debugMode) {
-                        console.log('QZ Tray: Failed to save register printer mapping:', err);
+                        console.log('QZ Tray: Failed to save PC printer:', err);
                     }
                 });
             } catch (e) {
                 if (window.qzConfig.debugMode) {
-                    console.log('QZ Tray: Error saving register printer mapping:', e);
+                    console.log('QZ Tray: Error saving PC printer:', e);
                 }
             }
         },

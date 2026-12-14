@@ -9,6 +9,8 @@
     function QZConfig(config) {
         this.apiBase = config.apiBase || '';
         this.registerMappings = config.registerMappings || {};
+        // { hostname: { register_id: printer } } — printers remembered per PC
+        this.pcPrinterOverrides = config.pcPrinterOverrides || {};
         this.currentRegister = config.currentRegister || '';
         this.initialized = false;
     }
@@ -92,9 +94,19 @@
         /**
          * Get the appropriate printer for the current context
          */
-        getPrinter: function() {
+        getPrinter: function(hostname) {
             // Get the actual current register (from form or session)
             var activeRegister = this.getCurrentRegister();
+
+            // A printer remembered for this specific PC wins over the
+            // register-wide setting.
+            var pcPrinter = this.getPcPrinter(hostname, activeRegister);
+            if (pcPrinter) {
+                if (window.qzConfig.debugMode) {
+                    console.log('QZ Tray Config: PC-specific printer for', hostname, '/ register', activeRegister + ':', pcPrinter);
+                }
+                return pcPrinter;
+            }
             if (window.qzConfig.debugMode) {
                 console.log('QZ Tray Config: Active register:', activeRegister);
                 console.log('QZ Tray Config: Register mappings:', this.registerMappings);
@@ -114,6 +126,39 @@
                 console.log('QZ Tray Config: No mapping found, using system default');
             }
             return '';
+        },
+
+        /**
+         * Normalise a hostname the same way the server does (lower-case,
+         * hostname characters only) so lookups match stored keys.
+         */
+        normaliseHostname: function(hostname) {
+            return String(hostname || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
+        },
+
+        /**
+         * Printer remembered for this PC + register, or '' if none.
+         */
+        getPcPrinter: function(hostname, register) {
+            var host = this.normaliseHostname(hostname);
+            if (!host || !register) {
+                return '';
+            }
+            var perHost = this.pcPrinterOverrides[host];
+            return (perHost && perHost[register]) || '';
+        },
+
+        /**
+         * Record a PC printer choice in memory (the server copy is written
+         * separately) so we don't re-prompt during this page's lifetime.
+         */
+        setPcPrinter: function(hostname, register, printer) {
+            var host = this.normaliseHostname(hostname);
+            if (!host || !register || !printer) {
+                return;
+            }
+            this.pcPrinterOverrides[host] = this.pcPrinterOverrides[host] || {};
+            this.pcPrinterOverrides[host][register] = printer;
         },
 
         /**

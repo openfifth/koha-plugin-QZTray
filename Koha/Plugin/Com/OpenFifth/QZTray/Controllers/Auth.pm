@@ -389,13 +389,14 @@ sub logConnection {
     };
 }
 
-sub setRegisterPrinter {
+sub setPcPrinter {
     my $c = shift->openapi->valid_input or return;
 
     try {
         my $plugin = Koha::Plugin::Com::OpenFifth::QZTray->new();
         my $body   = $c->validation->param('body');
 
+        my $hostname    = $body->{hostname};
         my $register_id = $body->{register_id};
         my $printer     = $body->{printer};
 
@@ -415,6 +416,16 @@ sub setRegisterPrinter {
             );
         }
 
+        unless (length $plugin->_sanitize_hostname($hostname)) {
+            return $c->render(
+                json => {
+                    error => 'Invalid or missing hostname',
+                    error_code => 'INVALID_HOSTNAME'
+                },
+                status => 400
+            );
+        }
+
         unless (defined $printer && length $printer) {
             return $c->render(
                 json => {
@@ -425,7 +436,7 @@ sub setRegisterPrinter {
             );
         }
 
-        my $saved = $plugin->_set_register_printer_mapping($register_id, $printer);
+        my $saved = $plugin->_set_pc_printer_override($hostname, $register_id, $printer);
 
         unless (defined $saved) {
             return $c->render(
@@ -440,6 +451,7 @@ sub setRegisterPrinter {
         return $c->render(
             json => {
                 status      => 'saved',
+                hostname    => $plugin->_sanitize_hostname($hostname),
                 register_id => $register_id,
                 printer     => $saved
             },
@@ -448,15 +460,15 @@ sub setRegisterPrinter {
     }
     catch {
         my $plugin = Koha::Plugin::Com::OpenFifth::QZTray->new();
-        $plugin->_log_event('error', 'Error saving register printer mapping', {
+        $plugin->_log_event('error', 'Error saving PC printer override', {
             error => "$_",
-            action => 'setRegisterPrinter',
-            endpoint => '/set-register-printer'
+            action => 'setPcPrinter',
+            endpoint => '/set-pc-printer'
         });
         return $c->render(
             json => {
-                error => 'Failed to save register printer mapping',
-                error_code => 'SET_REGISTER_PRINTER_FAILED'
+                error => 'Failed to save PC printer override',
+                error_code => 'SET_PC_PRINTER_FAILED'
             },
             status => 500
         );

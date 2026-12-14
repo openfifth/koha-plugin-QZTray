@@ -104,6 +104,12 @@
                         </div>
 
                         <div style="margin-bottom: 15px;">
+                            <input type="checkbox" id="auto_remember_pc_printer" name="auto_remember_pc_printer" value="1" [% IF auto_remember_pc_printer %]checked="checked"[% END %] />
+                            <label for="auto_remember_pc_printer">Automatically remember the printer for each PC</label>
+                            <div class="hint">When enabled, if a register has no printer configured and a PC has exactly one supported printer, that printer is remembered <strong>for that PC only</strong> (it never changes the register setting). When disabled (recommended), the printer is still used for the drawer but nothing is saved. Staff can also choose to remember a printer for their PC when prompted to pick one.</div>
+                        </div>
+
+                        <div style="margin-bottom: 15px;">
                             <input type="checkbox" id="auto_submit_after_drawer" name="auto_submit_after_drawer" value="1" [% IF auto_submit_after_drawer %]checked="checked"[% END %] />
                             <label for="auto_submit_after_drawer">Auto-submit after drawer opens</label>
                             <div class="hint">When enabled, transactions will automatically continue after the cash drawer opens. When disabled, staff must click the confirmation button again after the drawer opens.</div>
@@ -229,10 +235,16 @@
 
                                     [% IF register.supported_printers.size > 0 %]
                                     <select name="register_printer" id="register_printer_[% register.id %]" class="form-select" data-branch="[% library_code | html %]" data-register="[% register.id %]">
+                                        [% saved_printer = register_mappings.${register.id}; saved_found = 0 %]
                                         <option value="">Use system default printer</option>
                                         [% FOREACH printer IN register.supported_printers %]
-                                            [% selected = (register_mappings.${register.id} == printer) ? 'selected="selected"' : '' %]
+                                            [% IF saved_printer == printer; saved_found = 1; END %]
+                                            [% selected = (saved_printer == printer) ? 'selected="selected"' : '' %]
                                             <option value="[% printer | html %]" [% selected %]>[% printer | html %]</option>
+                                        [% END %]
+                                        [%# Keep a saved printer that is not in the discovered list, otherwise saving would silently reset it to the system default %]
+                                        [% IF saved_printer && !saved_found %]
+                                            <option value="[% saved_printer | html %]" selected="selected">[% saved_printer | html %] (not currently discovered)</option>
                                         [% END %]
                                     </select>
                                     [% ELSE %]
@@ -271,6 +283,36 @@
                         <p>No cash registers are configured for any library. Please contact your system administrator to set up cash registers before configuring printers.</p>
                     </div>
                     [% END %]
+
+                    <fieldset>
+                        <legend>PC-specific printers</legend>
+                        <div class="hint" style="margin-bottom: 10px;">
+                            Printers remembered for an individual PC (identified by the hostname QZ Tray reports).
+                            A PC-specific printer takes priority over the register setting above, but only on that PC.
+                            Remove an entry to make that PC use the register setting again.
+                        </div>
+                        [% IF pc_overrides.size > 0 %]
+                        <table class="table table-sm table-striped">
+                            <thead>
+                                <tr><th>PC hostname</th><th>Register</th><th>Printer</th><th></th></tr>
+                            </thead>
+                            <tbody>
+                                [% FOREACH o IN pc_overrides %]
+                                <tr>
+                                    <td>[% o.hostname | html %]</td>
+                                    <td>[% o.register_name | html %]</td>
+                                    <td>[% o.printer | html %]</td>
+                                    <td>
+                                        <button type="submit" name="clear_pc_override" value="[% o.register_id | html %]|[% o.hostname | html %]" class="btn btn-sm btn-warning">Remove</button>
+                                    </td>
+                                </tr>
+                                [% END %]
+                            </tbody>
+                        </table>
+                        [% ELSE %]
+                        <p class="text-muted">No PC-specific printers have been remembered.</p>
+                        [% END %]
+                    </fieldset>
 
                     [% IF debug_mode %]
                     <fieldset>
