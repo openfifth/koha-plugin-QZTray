@@ -99,14 +99,17 @@
         getUserFriendlyErrorMessage: function(error) {
             var userMessage = 'Unable to open cash drawer. Please check QZ Tray connection.';
 
-            if (error && error.message) {
-                if (error.message.includes('WebSocket')) {
+            switch (QZMessaging.classifyError(error)) {
+                case 'websocket':
+                case 'connection':
                     userMessage = 'QZ Tray is not running or not accessible. Please start QZ Tray and try again.';
-                } else if (error.message.includes('printer')) {
+                    break;
+                case 'printer_not_found':
                     userMessage = 'Printer not found or not accessible. Please check printer configuration.';
-                } else if (error.message.includes('Certificate')) {
+                    break;
+                case 'certificate':
                     userMessage = 'Certificate authentication failed. Please check plugin configuration.';
-                }
+                    break;
             }
 
             return userMessage;
@@ -167,6 +170,33 @@
             // Also log to console for debugging
             console.error('QZ Tray operation failed:', error);
         }
+    };
+
+    /**
+     * Classify a QZ Tray error by its message. Connection problems are checked
+     * first so that e.g. "Unable to establish connection with printer service"
+     * is not mistaken for a missing printer just because it contains the word
+     * "printer". Returns one of: 'websocket', 'connection', 'printer_not_found',
+     * 'certificate', 'error'.
+     */
+    QZMessaging.classifyError = function(error) {
+        var msg = (error && error.message) ? String(error.message) : '';
+
+        if (/websocket/i.test(msg)) {
+            return 'websocket';
+        }
+        if (/unable to establish connection|connection (closed|refused|lost|failed)|not connected/i.test(msg)) {
+            return 'connection';
+        }
+        if (/certificate/i.test(msg)) {
+            return 'certificate';
+        }
+        // QZ reports a missing queue as e.g. "Cannot find printer with name 'X'";
+        // our own resolver throws "Printer not found: ...".
+        if (/(cannot|could not|can't|unable to) (find|locate)[^.]*printer|printer[^.]*(not found|could not be found|does not exist|not installed)|no (such )?printer|unknown printer|invalid printer/i.test(msg)) {
+            return 'printer_not_found';
+        }
+        return 'error';
     };
 
     // Export to global scope
