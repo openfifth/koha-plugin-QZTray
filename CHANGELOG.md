@@ -12,6 +12,24 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+### Added
+
+- Per-PC printer overrides, keyed by the hostname QZ Tray reports for the till PC. A printer remembered for a PC applies only on that PC and takes priority over the register setting. Overrides are listed (and can be removed) in a new "PC-specific printers" section of the configuration page.
+- "Automatically remember the printer for each PC" setting (off by default).
+- Fallback when a configured printer is not installed on the PC: the same name ignoring a "(Copy n)" suffix, then the single installed printer of the same supported model, then the system default if it is a supported model. Fallbacks are used for that operation only and are never saved.
+
+### Changed
+
+- The printer picker's "Remember this printer" box is now unticked by default and remembers the choice for that PC rather than the whole register.
+- `POST /set-register-printer` is replaced by `POST /set-pc-printer` (requires `hostname`).
+
+### Fixed
+
+- Registers set to "Use system default" no longer get silently pinned to a named printer when a PC has exactly one supported printer (or a staff member accepted the picker default). That write changed the setting for every PC using the register.
+- Saving the configuration page no longer resets a register's saved printer to "Use system default" when that printer is missing from the discovery data; it is kept and shown as "(not currently discovered)".
+- Drawer failures are only classified as `printer_not_found` when the error is really about a missing printer; connection errors that merely mention "printer" are now recorded as connection failures.
+- A failed connection no longer marks QZ Tray unavailable until the page is reloaded; the verdict now expires after 30 seconds.
+
 ## [1.2.4] - 2026-11-05
 
 ### Changed
