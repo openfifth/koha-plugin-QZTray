@@ -1,5 +1,5 @@
 use Modern::Perl;
-use Test::More tests => 14;
+use Test::More tests => 15;
 use Test::MockModule;
 use Test::MockObject;
 use JSON::MaybeXS qw(decode_json encode_json);
@@ -221,6 +221,22 @@ subtest 'Bixolon SRP-330 and SRP-380 families' => sub {
     for my $name (@names) {
         my $code = $plugin->_get_printer_drawer_code($name);
         is_deeply( $code && $code->{bytes}, [ 27, 112, 48, 55, 121 ], "$name opens the drawer" );
+    }
+};
+
+subtest 'Citizen CT-S and CT-E series' => sub {
+    my @names = (
+        ( map { "Citizen CT-S$_" } '310', '310II', '601', '601II', '651', '651II', '801', '801II' ),
+        'CT-S310II', 'CITIZEN CTS801',
+        ( map { "Citizen CT-$_" } 'S851', 'S851II', 'S4000', 'E351' ),
+        ( map { "CITIZEN CT$_" } 'S851', 'S4000', 'E351' ),
+    );
+    plan tests => scalar @names;
+
+    # Their own pulse: Citizen wants an off time at least four times the on time
+    for my $name (@names) {
+        my $code = $plugin->_get_printer_drawer_code($name);
+        is_deeply( $code && $code->{bytes}, [ 27, 112, 0, 50, 250 ], "$name opens the drawer" );
     }
 };
 

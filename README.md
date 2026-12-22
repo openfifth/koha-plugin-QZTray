@@ -144,7 +144,8 @@ without opening the drawer.
 - Epson TM-T(180dpi) and TM-T(203dpi), the names some Epson drivers use
 - Metapace T-series
 - Citizen CBM1000, including Type II
-- Citizen CT-S2000
+- Citizen CT-S310, CT-S601, CT-S651, CT-S801, CT-S851, CT-S2000, CT-S4000 and
+  CT-E351
 
 Other printers are not offered in the dropdowns. One set as the Windows default
 is sent a generic ESC/POS drawer code, which may or may not open the drawer.

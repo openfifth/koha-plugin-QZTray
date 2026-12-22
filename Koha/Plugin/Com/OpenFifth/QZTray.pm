@@ -208,6 +208,21 @@ our $PRINTER_DRAWER_CODES = {
         bytes => [27, 112, 0, 50, 250],
         description => 'CTS2000'
     },
+    # One entry per series, with and without the hyphen, as drivers vary
+    (
+        map {
+            (
+                $_ => {
+                    code        => 'ESC_p_0_50_250',
+                    bytes       => [ 27, 112, 0, 50, 250 ],
+                    description => "Citizen $_"
+                }
+            )
+        } qw(
+            CT-S310 CTS310 CT-S601 CTS601 CT-S651 CTS651 CT-S801 CTS801
+            CT-S851 CTS851 CT-S4000 CTS4000 CT-E351 CTE351
+        )
+    ),
 };
 
 # Default drawer code for unknown printers
