@@ -12,6 +12,8 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-22
+
 ### Security
 
 - The `/sign` and `/certificate` routes now require a staff login with `catalogue` permission. Previously anyone who could reach the staff interface could have messages signed with the site's private key.
@@ -171,7 +173,8 @@ along with the comparison links — do not edit the heading or the links by hand
 - Debug mode for troubleshooting
 - Integration with Koha POS payment workflows
 
-[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.2.4...v1.3.0
