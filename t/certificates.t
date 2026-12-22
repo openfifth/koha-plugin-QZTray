@@ -76,14 +76,8 @@ subtest 'private key upload checks' => sub {
     ok( $plugin->_validate_cert_key_pair( $cert, $key )->{valid},   'a matching pair is accepted' );
     ok( !$plugin->_validate_cert_key_pair( $cert, 'junk' )->{valid}, 'an unreadable key is rejected' );
 
-TODO: {
-        local $TODO = 'the key size check returns from its eval block, so it never takes effect';
-        ok( !$plugin->_validate_private_key($small_key)->{valid}, 'a 1024 bit key is rejected' );
-    }
-TODO: {
-        local $TODO = 'the pair check only parses both, it does not compare them';
-        ok( !$plugin->_validate_cert_key_pair( $cert, $small_key )->{valid}, 'a mismatched pair is rejected' );
-    }
+    ok( !$plugin->_validate_private_key($small_key)->{valid},           'a 1024 bit key is rejected' );
+    ok( !$plugin->_validate_cert_key_pair( $cert, $small_key )->{valid}, 'a mismatched pair is rejected' );
 };
 
 sub call {

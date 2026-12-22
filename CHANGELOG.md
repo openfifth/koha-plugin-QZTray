@@ -16,6 +16,11 @@ along with the comparison links — do not edit the heading or the links by hand
 
 - The `/sign` and `/certificate` routes now require a staff login with `catalogue` permission. Previously anyone who could reach the staff interface could have messages signed with the site's private key.
 
+### Fixed
+
+- Uploading a private key smaller than 2048 bits is now rejected.
+- A certificate and private key that don't belong together are now reported. A mismatched pair already stored will show an error when the configuration is saved.
+
 ## [1.5.0] - 2026-12-22
 
 ### Changed

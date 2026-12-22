@@ -706,16 +706,15 @@ sub _validate_private_key {
     }
 
     # Attempt to parse the private key
-    eval {
-        my $rsa = Crypt::OpenSSL::RSA->new_private_key($key_content);
-        # Basic validation - ensure it's a valid RSA key
-        my $key_size = $rsa->size();
-        return { valid => 0, error => 'Private key is too small (minimum 2048 bits)' }
-            if $key_size < 256; # 256 bytes = 2048 bits
-    };
+    # size() is in bytes
+    my $key_size = eval { Crypt::OpenSSL::RSA->new_private_key($key_content)->size() };
 
-    if ($@) {
+    unless ( defined $key_size ) {
         return { valid => 0, error => 'Invalid private key format or corrupted file' };
+    }
+
+    if ( $key_size < 256 ) {    # 256 bytes = 2048 bits
+        return { valid => 0, error => 'Private key is too small (minimum 2048 bits)' };
     }
 
     return { valid => 1 };
@@ -729,19 +728,16 @@ sub _validate_cert_key_pair {
         return { valid => 0, error => 'OpenSSL libraries not available for certificate/key validation' };
     }
 
-    eval {
-        # Parse certificate and private key
-        my $x509 = Crypt::OpenSSL::X509->new_from_string($cert_content);
-        my $rsa = Crypt::OpenSSL::RSA->new_private_key($key_content);
-
-        # Extract public key from certificate
-        my $cert_pubkey = $x509->pubkey();
-
-        # This is a simplified check - in production you might want more robust validation
-        # For now, we verify both can be parsed without errors
+    # They belong together if the certificate verifies what the key signs
+    my $matches = eval {
+        my $private = Crypt::OpenSSL::RSA->new_private_key($key_content);
+        my $public  = Crypt::OpenSSL::RSA->new_public_key(
+            Crypt::OpenSSL::X509->new_from_string($cert_content)->pubkey );
+        $_->use_sha256_hash for $private, $public;
+        $public->verify( 'key pair check', $private->sign('key pair check') );
     };
 
-    if ($@) {
+    unless ($matches) {
         return { valid => 0, error => 'Certificate and private key do not appear to be compatible' };
     }
 
