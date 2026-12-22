@@ -1,28 +1,46 @@
 # QZ Tray Integration Plugin for Koha
 
-A Koha plugin that integrates QZ Tray printing functionality for automatic cash drawer opening and receipt printing operations.
+A Koha plugin that opens cash drawers from the staff interface, using
+[QZ Tray](https://qz.io/) running on each till PC.
 
 ## Features
 
-- **Cash Drawer Integration**: Automatically open cash drawers during payment transactions
-- **Quick Drawer Access**: One-click button on POS page to open cash drawer without processing a transaction
-- **Printers per PC and per register**: Choose a printer for each PC, with an optional default for each register
-- **Till overview**: One list of every PC on every register, showing status, printers, QZ Tray version and problems
-- **Multi-Library Support**: Configure printers across multiple library branches
-- **Secure Certificate Management**: Encrypted storage of QZ Tray security certificates
-- **Smart Printer Selection**: Uses form-selected register or falls back to system default
+- **Opens the drawer** when a payment, refund, payout or cashup is confirmed
+- **Quick drawer access** from a button on the Point of sale page
+- **Printers per PC**, with an optional default for each register
+- **Till overview**: every PC on every register, with its status, printers, QZ
+  Tray version and recent problems
+- **Signed requests**, so QZ Tray doesn't ask staff to allow each connection
+- **Update notice** on PCs running an old version of QZ Tray
 
 ## Requirements
 
-### Server-Side Dependencies
+### Koha
 
-The plugin requires OpenSSL cryptographic libraries for secure certificate handling:
+- Koha 24.11 or later, with plugins enabled
+- Point of sale and cash registers set up
+- `encryption_key` set in `koha-conf.xml` (certificate and key are stored
+  encrypted)
+
+### Server
+
+Certificate upload and signing need OpenSSL support for Perl:
 
 ```bash
-# On Debian/Ubuntu systems:
-sudo apt update
-sudo apt install libcrypt-openssl-x509-perl
+# On Debian/Ubuntu
+sudo apt install libcrypt-openssl-rsa-perl libcrypt-openssl-x509-perl
 ```
+
+Without it the plugin still opens drawers, but staff are asked by QZ Tray to
+allow each connection.
+
+### Till PCs
+
+- QZ Tray, running for the logged in user. Use **2.2.2 or later**: older
+  versions cannot report the PC's name, and show an update notice.
+- A modern web browser
+- A receipt printer with a cash drawer attached (see
+  [Supported printers](#supported-printers))
 
 ### Content-Security-Policy
 
@@ -34,198 +52,168 @@ Koha's suggested policy does not allow this. Add a `connect-src` directive:
 connect-src 'self' ws://localhost:8182 ws://localhost:8283 ws://localhost:8384 ws://localhost:8485 wss://localhost:8181 wss://localhost:8282 wss://localhost:8383 wss://localhost:8484 ws://localhost.qz.io:8182 ws://localhost.qz.io:8283 ws://localhost.qz.io:8384 ws://localhost.qz.io:8485 wss://localhost.qz.io:8181 wss://localhost.qz.io:8282 wss://localhost.qz.io:8383 wss://localhost.qz.io:8484;
 ```
 
-### Client-Side Requirements
-
-- **QZ Tray** installed on client workstations
-- Modern web browser with JavaScript enabled
-- Network connectivity between Koha server and client machines
-
-### Koha Requirements
-
-- Koha 24.11 or later
-- Cash management permissions enabled
-- At least one cash register configured per library
-
 ## Installation
 
-1. **Install server dependencies**:
-
-   ```bash
-   sudo apt install libcrypt-openssl-x509-perl
-   ```
-
-2. **Download the plugin**:
-   - Download the latest `.kpz` file from the releases page
-
-3. **Install in Koha**:
-   - Navigate to Administration → Plugins
-   - Click "Upload plugin"
-   - Select the downloaded `.kpz` file
-   - Click "Upload"
-
-4. **Configure the plugin**:
-   - Click "Configure" next to the QZ Tray Integration plugin
-   - Upload your QZ Tray security certificate and private key files
-   - Turn on "Collect till information", then choose printers on the Tills tab
+1. Download the latest `.kpz` from the
+   [releases page](https://github.com/openfifth/koha-plugin-QZTray/releases).
+2. In Koha, go to Administration → Plugins → Upload plugin, and upload it.
+3. Restart Plack, so the plugin's API routes are loaded. Do this after every
+   upgrade too.
+4. Click Actions → Configure next to QZ Tray Integration.
 
 ## Configuration
 
-### 1. Security Certificates
+The configuration page has two tabs.
 
-QZ Tray requires security certificates for secure communication:
+### Settings
 
-1. Generate certificates using QZ Tray's certificate generator
-2. Upload the certificate file (`.crt` or `.pem`)
-3. Upload the private key file (`.key` or `.pem`)
+- **Collect till information**: tills report their printers, QZ Tray version
+  and failures. This fills the Tills tab.
+- **Auto-submit after drawer opens**: otherwise staff click the confirmation
+  button a second time.
+- **Automatically remember the printer for each PC**: lets a till save a choice
+  by itself when it has exactly one supported printer.
+- **Connection timeout**: how long to wait for QZ Tray before warning "No till
+  connected". Increase it where QZ Tray asks staff to allow the connection.
+- **Debug logging**: writes detail to the browser console.
+- **Certificate and private key**: in PEM format. Generate them with QZ Tray's
+  certificate tools. The key must be RSA, at least 2048 bits, and belong to the
+  certificate.
 
-### 2. Tills and printers
+### Tills
 
-With **Collect till information** on (Settings tab), each PC reports to the
-**Tills** tab as staff use payment pages. There is one row per library,
-register and PC, showing its status, QZ Tray version and when it was last seen.
+With **Collect till information** on, each PC appears as staff use payment
+pages. There is one row per library, register and PC.
 
 - **Printer for this PC** lists the supported printers found on that PC.
-  "Automatic" uses the register default, or picks one as before.
+  "Automatic" uses the register default, or picks one as below.
 - **Default for this register** applies to PCs without their own choice.
 - **Details** shows printers and recent failures, and can forget the PC.
 - **Status**: "Can't connect", "Update QZ Tray" (older than 2.2.2),
   "Drawer error" (in the last 7 days) or "Connected".
 
-A PC is named by the hostname QZ Tray reports (2.2.2 or later). Otherwise it
-shows as "Unnamed", identified by an ID kept in the browser. PCs not seen for
-30 days drop off the list; printer choices are kept. Where browser storage is
-blocked and no hostname is available, PCs share an "Unidentified PC" row.
-Tills that have nothing new to say are recorded at most every 15 minutes.
+A PC is named by the hostname QZ Tray reports. Otherwise it shows as "Unnamed",
+identified by an ID kept in the browser. Where browser storage is blocked and no
+hostname is available, PCs share an "Unidentified PC" row. PCs not seen for 30
+days drop off the list; printer choices are kept. Tills with nothing new to say
+are recorded at most every 15 minutes.
 
 Upgrading from 1.4.0 or earlier discards the discovery and diagnostic history,
 which cannot be assigned to a PC. Saved printer settings are kept.
 
-### 3. Permissions
+### Permissions
 
-Ensure users have appropriate cash management permissions:
+- Configuring the plugin needs Koha's permission to configure plugins.
+- Tills need only a staff login with `catalogue` permission to use the plugin's
+  API.
+- Taking payments, cashups and refunds need Koha's own `cash_management`
+  permissions, as they do without the plugin.
 
-- `cash_management` → `takepayment` for payment operations
-- `cash_management` → `cashup` for register management
-- `cash_management` → `anonymous_refund` for refund operations
+## How the printer is chosen
 
-## Usage
+1. The choice for this PC
+2. Otherwise the register default
+3. Otherwise the only supported printer on the PC, or, if there are several,
+   the one the staff member picks
+4. Otherwise the Windows default printer
 
-Once configured, the plugin automatically:
+If a chosen printer is missing, the plugin tries the same name ignoring a
+"(Copy n)" suffix, then the only installed printer of the same model, then the
+Windows default if it is a supported model.
 
-1. **Detects Payment Pages**: Integrates with POS payment forms
-2. **Selects Appropriate Printer**: Uses register-specific or default printer
-3. **Opens Cash Drawer**: Sends drawer open commands during transactions
-4. **Handles Errors**: Displays user-friendly error messages
+## Where it works
 
-### Quick Drawer Access
+| Page | Actions |
+|---|---|
+| Point of sale (`pos/pay.pl`) | Payment confirmation, and the "Open cash drawer" button |
+| Cash register (`pos/register.pl`) | Cashups and refunds |
+| Cash registers (`pos/registers.pl`) | Cashups for the register you are signed in to |
+| Patron account (`members/boraccount.pl`) | Payouts |
+| Patron payment (`members/paycollect.pl`) | Payments (not writeoffs) |
 
-On the Point of Sale page, a toolbar with an "Open cash drawer" button appears above the page heading. This allows staff to open the register for:
+If QZ Tray can't be reached, staff are warned and the transaction carries on
+without opening the drawer.
 
-- Making change without processing a transaction
-- Accessing physical cash for non-sale purposes
-- Testing drawer functionality
+## Supported printers
 
-The button is disabled until QZ Tray initializes, then becomes active with visual feedback during operation.
+- Bixolon SRP-350 series
+- Epson TM-T88V
+- Metapace T-series
+- Citizen CBM1000, including Type II
+- Citizen CT-S2000
 
-### Supported Pages
+Other printers are not offered in the dropdowns. One set as the Windows default
+is sent a generic ESC/POS drawer code, which may or may not open the drawer.
 
-- **Point of Sale** (pos/pay.pl): Quick access button plus automatic drawer opening on payment confirmation
-- Register cashup operations
-- Member account payments
-- Refund transactions
-
-### Supported Printers
-
-The plugin includes optimized drawer control codes for:
-
-- **Bixolon SRP-350 series**
-- **Epson TM-T88V**
-- **Metapace T-series**
-- **Citizen CBM1000** (all name variations)
-- **Citizen CT-S2000** (all name variations)
-- Other ESC/POS compatible printers (using default codes)
-
-**Note for Citizen CT-S2000**: If your printer driver settings force drawer opening on every print, consider setting up two printer instances:
-
-- One for receipts (driver set to "Never" open drawer)
-- One for drawer control (Generic/Text Only driver) configured in this plugin
+**Citizen CT-S2000:** if the driver opens the drawer on every print, set up two
+printers: one for receipts, with the drawer set to never open, and a
+Generic/Text Only one for the drawer, chosen in this plugin.
 
 ## Troubleshooting
 
-### Common Issues
+Start with the Tills tab: find the PC and open **Details**.
 
-**"QZ Tray not connected"**
+**"Can't connect" / "No till connected"**
 
-- Ensure QZ Tray is running on the client machine
-- Check network connectivity
-- Verify browser allows unsigned applets (if using development certificates)
+- Check QZ Tray is running for the logged in user
+- If QZ Tray asks to allow the connection, allow it, or upload a certificate
+- Where a Content-Security-Policy is enforced, see above
+- PCs without a till also appear this way if they open payment pages. Use
+  "Forget this PC" to remove one.
 
-**"Printer not found"**
+**Printer not found**
 
-- Click "Refresh Printer List" to detect available printers
-- Verify printer is powered on and connected
-- Check printer network configuration
+- Check the printer is on, connected and installed on that PC
+- Visit a payment page on the PC to refresh its printer list, then choose again
 
-**"Certificate errors"**
+**QZ Tray asks to allow every time**
 
-- Ensure certificate and private key match
-- Verify files are in PEM format
-- Check that encryption is configured in Koha
+- Check a certificate and key are uploaded and in date
+- Save the configuration page: it reports a pair that doesn't match
 
-### Debug Information
+**More detail**
 
-Enable debug logging in Koha to see detailed QZ Tray communication logs:
-
-- Check the `plugin.qztray` log category
-- Monitor JavaScript console for client-side errors
+- Turn on **Debug logging** and watch the browser console
+- Server messages are logged under the `plugin.qztray` category
 
 ## Development
 
-### File Structure
+See [DEVELOPMENT.md](DEVELOPMENT.md) for tests, conventions and releases.
 
 ```
-Koha/Plugin/Com/OpenFifth/QZTray/
-├── QZTray.pm                    # Main plugin file
-├── templates/
-│   └── configure.tt             # Configuration template
-├── js/
-│   ├── qz-identity.js          # Identifies the PC
-│   ├── qz-config.js            # Configuration management
-│   ├── qz-config-page.js       # Behaviour of the settings page
-│   ├── qz-drawer.js            # Cash drawer operations
-│   ├── qz-messaging.js         # User messaging
-│   ├── qz-auth.js              # Authentication handling
-│   ├── qz-button-manager.js    # UI button replacement
-│   ├── qz-page-detector.js     # Page detection logic
-│   ├── qz-pos-toolbar.js       # POS toolbar with quick access button
-│   └── qz-tray-integration.js  # Main integration
-├── api/
-│   ├── openapi.json            # API specification
-│   └── staticapi.json          # Static route specification
-├── Tills.pm                    # Per-PC records, status and the settings list
-└── Controllers/
-    └── Auth.pm                 # Authentication controller
+Koha/Plugin/Com/OpenFifth/
+├── QZTray.pm                   # Main plugin file
+└── QZTray/
+    ├── Tills.pm                # Per-PC records, status and the till list
+    ├── Controllers/Auth.pm     # API: certificate, signing and reports
+    ├── api/                    # API and static route specifications
+    ├── templates/configure.tt  # Configuration page
+    └── js/
+        ├── qz-tray-integration.js  # Starts everything on payment pages
+        ├── qz-identity.js          # Identifies the PC
+        ├── qz-config.js            # Settings and printer lookup
+        ├── qz-auth.js              # Certificate and signing
+        ├── qz-availability.js      # Connection and diagnostics
+        ├── qz-drawer.js            # Printer choice and drawer command
+        ├── qz-printer-picker.js    # Asks staff to choose a printer
+        ├── qz-page-detector.js     # Which buttons to replace
+        ├── qz-button-manager.js    # Drawer buttons on payment pages
+        ├── qz-pos-toolbar.js       # "Open cash drawer" button
+        ├── qz-transaction-lock.js  # Prevents double submission
+        ├── qz-messaging.js         # Messages shown to staff
+        ├── qz-config-page.js       # Behaviour of the configuration page
+        └── qz-tray.js and others   # Third party libraries
 ```
 
 ## Support
 
-For issues and bug reports, please use the project's issue tracker.
+Please report problems on the
+[issue tracker](https://github.com/openfifth/koha-plugin-QZTray/issues).
 
-## License
+Version history is in [CHANGELOG.md](CHANGELOG.md).
 
-This plugin is released under the GNU Affero General Public License v3.0 or later, consistent with Koha's licensing.
+## Licence
 
-## Version History
-
-- **v1.1.1**: Performance optimization - JavaScript now loads only on required pages instead of system-wide; fixed FOUC (flash of unstyled content) by removing split initialization
-- **v1.1.0**: Added quick cash drawer open button to POS page toolbar; wrapped console.log statements in debug mode checks
-- **v1.0.12**: Rearranged configuration page for better UX
-- **v1.0.11**: Added configurable debug mode for console logging; improved configuration UI with sticky toolbar and updated button styling
-- **v1.0.10**: Critical fix for JavaScript string escaping bug; added comprehensive debug logging for printer selection
-- **v1.0.8**: Fixed invalid CSS selector in printer list refresh functionality
-- **v1.0.7**: Added support for Citizen CT-S2000 printer with optimized drawer control codes
-- **v1.0.4**: Enhanced register-library grouping and session highlighting
-- **v1.0.3**: Improved form-based register detection
-- **v1.0.2**: Added register-specific printer mappings
-- **v1.0.1**: Security and error handling improvements
-- **v1.0.0**: Initial release with basic QZ Tray integration
+GNU Affero General Public License v3.0 or later, see [LICENSE](LICENSE).
+Bundled libraries are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
