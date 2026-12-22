@@ -14,7 +14,7 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ### Added
 
-- Support for the Epson TM-T88IV receipt printer.
+- Support for the whole Epson TM-T88 series, including the older TM-T88, II, III and IV.
 
 ## [1.5.1] - 2026-12-22
 

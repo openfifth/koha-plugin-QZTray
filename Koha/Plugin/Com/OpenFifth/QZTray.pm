@@ -91,15 +91,11 @@ our $PRINTER_DRAWER_CODES = {
     },
 
     # Epson printers
-    'Epson TM-T88IV' => {
+    # One entry for every TM-T88 generation: they share the drawer command
+    'Epson TM-T88' => {
         code => 'ESC_p_0_55_y',
         bytes => [27, 112, 48, 55, 121],
-        description => 'Epson TM-T88IV'
-    },
-    'Epson TM-T88V' => {
-        code => 'ESC_p_0_55_y',
-        bytes => [27, 112, 48, 55, 121],
-        description => 'Epson TM-T88V'
+        description => 'Epson TM-T88 series'
     },
 
     # Metapace printers

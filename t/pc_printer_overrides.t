@@ -204,12 +204,14 @@ subtest 'nothing left that calls removed code' => sub {
 };
 
 subtest 'Epson TM-T88 models' => sub {
-    plan tests => 5;
+    my @models = ( '', 'II', 'III', 'IV', 'V', 'VI', 'VII' );
+    plan tests => @models + 3;
 
-    ok( $plugin->_is_supported_printer('EPSON TM-T88IV Receipt'), 'T88IV is supported' );
-    ok( $plugin->_is_supported_printer('Epson TM-T88IV Receipt (Copy 1)'), 'whatever the case or copy number' );
-    is_deeply( $plugin->_get_printer_drawer_code('EPSON TM-T88IV Receipt')->{bytes},
-        [ 27, 112, 48, 55, 121 ], 'with the same drawer command as the T88V' );
-    is( $plugin->_get_printer_drawer_code('EPSON TM-T88IV Receipt')->{description}, 'Epson TM-T88IV', 'under its own name' );
-    is( $plugin->_get_printer_drawer_code('EPSON TM-T88V Receipt')->{description},  'Epson TM-T88V',  'the V is unchanged' );
+    for my $model (@models) {
+        my $code = $plugin->_get_printer_drawer_code("EPSON TM-T88$model Receipt");
+        is_deeply( $code && $code->{bytes}, [ 27, 112, 48, 55, 121 ], "TM-T88$model opens the drawer" );
+    }
+    ok( $plugin->_is_supported_printer('Epson TM-T88III Receipt (Copy 1)'), 'whatever the case or copy number' );
+    ok( !$plugin->_is_supported_printer('EPSON TM-T20III Receipt'),       'other Epson series are not included' );
+    ok( !$plugin->_is_supported_printer('EPSON TM-T(203dpi) Receipt6'),   'nor names that give no model' );
 };

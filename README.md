@@ -137,7 +137,7 @@ without opening the drawer.
 ## Supported printers
 
 - Bixolon SRP-350 series
-- Epson TM-T88IV and TM-T88V
+- Epson TM-T88 series (the original through to the VII)
 - Metapace T-series
 - Citizen CBM1000, including Type II
 - Citizen CT-S2000
