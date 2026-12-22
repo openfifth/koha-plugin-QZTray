@@ -187,11 +187,14 @@ subtest 'settings page values keep their names when nothing is stored yet' => su
     is( $params{certificate_expired}, undef, 'unset value stays undef' );
 };
 
-subtest 'routes that write need a staff login' => sub {
-    plan tests => 4;
+subtest 'every API route needs a staff login' => sub {
     my $spec = decode_json( path($plugin_dir)->child('Koha/Plugin/Com/OpenFifth/QZTray/api/openapi.json')->slurp );
-    for my $route (qw(/log-error /log-printer /log-connection /set-pc-printer)) {
-        is_deeply( $spec->{$route}{post}{'x-koha-authorization'}, { permissions => { catalogue => '1' } }, $route );
+    plan tests => scalar keys %$spec;
+    for my $route ( sort keys %$spec ) {
+        my @open = grep {
+            ( $spec->{$route}{$_}{'x-koha-authorization'}{permissions}{catalogue} // '' ) ne '1'
+        } keys %{ $spec->{$route} };
+        is_deeply( \@open, [], $route );
     }
 };
 

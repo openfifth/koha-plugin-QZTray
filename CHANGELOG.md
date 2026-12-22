@@ -12,6 +12,10 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+### Security
+
+- The `/sign` and `/certificate` routes now require a staff login with `catalogue` permission. Previously anyone who could reach the staff interface could have messages signed with the site's private key.
+
 ## [1.5.0] - 2026-12-22
 
 ### Changed
@@ -28,7 +32,6 @@ along with the comparison links — do not edit the heading or the links by hand
 ### Security
 
 - The till script and the configuration page carry Content-Security-Policy nonces, so they keep working where Koha 26.05 or later enforces a policy (QZ Tray also needs a `connect-src` entry, see the README).
-
 - The API routes that record reports and save a PC's printer now require a staff login with `catalogue` permission.
 - Forgetting a PC and saving the configuration page now require a form submission (POST).
 

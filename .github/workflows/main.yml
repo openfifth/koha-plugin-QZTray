@@ -134,7 +134,10 @@ jobs:
             cd /kohadevbox/plugins/$GITHUB_REPO &&
             export KOHA_PLUGIN_DIR=\$(pwd) &&
             export PERL5LIB=\$PERL5LIB:. &&
-            { [ ! -f cpanfile ] || sudo cpanm --notest --installdeps . ; } &&
+            sudo apt-get update -qq &&
+            sudo apt-get install -y -qq libssl-dev &&
+            sudo cpanm --notest --with-recommends --installdeps . &&
+            export REQUIRE_OPENSSL=1 &&
             sudo cpanm --notest TAP::Harness::JUnit &&
             JUNIT_OUTPUT_FILE=junit.xml prove -v -r -s t/ --harness=TAP::Harness::JUnit
           "

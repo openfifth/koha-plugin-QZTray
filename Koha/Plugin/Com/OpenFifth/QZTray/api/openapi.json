@@ -3,6 +3,11 @@
     "get": {
       "x-mojo-to": "Com::OpenFifth::QZTray::Controllers::Auth#getCertificate",
       "operationId": "getCertificate",
+      "x-koha-authorization": {
+        "permissions": {
+          "catalogue": "1"
+        }
+      },
       "tags": [
         "qztray-auth"
       ],
@@ -56,6 +61,11 @@
     "post": {
       "x-mojo-to": "Com::OpenFifth::QZTray::Controllers::Auth#signMessage",
       "operationId": "signMessage",
+      "x-koha-authorization": {
+        "permissions": {
+          "catalogue": "1"
+        }
+      },
       "tags": [
         "qztray-auth"
       ],

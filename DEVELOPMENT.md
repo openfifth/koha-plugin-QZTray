@@ -116,9 +116,11 @@ dependencies), both locally and in CI.
 ### Perl dependencies
 
 The certificate features use CPAN modules that are not part of every Koha
-install. They are optional, so `cpanfile` lists them as `recommends` and CI does
-not install them. Anything the plugin cannot run without should be `requires`,
-which CI installs with `cpanm --installdeps`.
+install. They are optional, so `cpanfile` lists them as `recommends`. CI installs
+them with `cpanm --with-recommends` (after `libssl-dev`, needed to build them)
+and sets `REQUIRE_OPENSSL=1`, so `t/certificates.t` cannot silently skip there.
+Locally that test skips when the modules are missing. Anything the plugin cannot
+run without should be `requires`.
 
 ## Template conventions
 
