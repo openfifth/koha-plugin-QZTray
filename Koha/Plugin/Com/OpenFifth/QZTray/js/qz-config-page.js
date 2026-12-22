@@ -60,6 +60,14 @@
         }
     }
 
+    /**
+     * Bootstrap doesn't put the chosen tab in the address. Saving posts to the
+     * current address and returns to it, so record it there.
+     */
+    function rememberTab(history, tab) {
+        history.replaceState(null, '', tab.getAttribute('href'));
+    }
+
     function init() {
         var form = document.getElementById('qz-config');
         if (!form) {
@@ -70,6 +78,11 @@
         openTabFromHash(document, window.location.hash);
 
         // Tabs and modals are Bootstrap's, driven by the markup
+        all(document, '.toptabs .nav-tabs a').forEach(function(tab) {
+            tab.addEventListener('click', function() {
+                rememberTab(window.history, tab);
+            });
+        });
         document.addEventListener('click', function(e) {
             var target = e.target.closest ? e.target.closest('[data-goto],[data-confirm]') : null;
             if (!target) {
@@ -94,7 +107,7 @@
         document.getElementById('qz-problems').addEventListener('change', filter);
     }
 
-    window.QZConfigPage = { matches: matches, openTabFromHash: openTabFromHash };
+    window.QZConfigPage = { matches: matches, openTabFromHash: openTabFromHash, rememberTab: rememberTab };
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);

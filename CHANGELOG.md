@@ -14,7 +14,7 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ### Changed
 
-- The configuration page is now two tabs. **Tills** lists one row per library, register and PC with its status, printer, QZ Tray version and last seen, with a Details pop-up and search and "Only show problems" filters. **Settings** holds the certificate and options.
+- The configuration page is now two tabs, **Settings** (shown first) and **Tills**. **Tills** lists one row per library, register and PC with its status, printer, QZ Tray version and last seen, with a Details pop-up and search and "Only show problems" filters. **Settings** holds the certificate and options.
 - A printer can be chosen for any PC from the configuration page, including PCs whose QZ Tray cannot report a hostname (each browser now keeps its own ID).
 - "Enable discovery mode" is replaced by "Collect till information" (on after upgrading if discovery or debug mode was on). Debug mode now only controls browser console logging.
 - Saving the configuration page stays on the page, and only applies printer choices you changed.

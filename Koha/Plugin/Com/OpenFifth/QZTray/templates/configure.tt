@@ -105,106 +105,16 @@
                     <div class="toptabs">
                         <ul class="nav nav-tabs" role="tablist">
                             <li class="nav-item" role="presentation">
-                                <a class="nav-link active" href="#tills_panel" id="tills-tab" data-tabname="tills" role="tab" aria-controls="tills_panel"
-                                   data-toggle="tab" data-bs-toggle="tab" data-target="#tills_panel" data-bs-target="#tills_panel">Tills</a>
+                                <a class="nav-link active" href="#settings_panel" id="settings-tab" data-tabname="settings" role="tab" aria-controls="settings_panel"
+                                   data-toggle="tab" data-bs-toggle="tab" data-target="#settings_panel" data-bs-target="#settings_panel">Settings</a>
                             </li>
                             <li class="nav-item" role="presentation">
-                                <a class="nav-link" href="#settings_panel" id="settings-tab" data-tabname="settings" role="tab" aria-controls="settings_panel"
-                                   data-toggle="tab" data-bs-toggle="tab" data-target="#settings_panel" data-bs-target="#settings_panel">Settings</a>
+                                <a class="nav-link" href="#tills_panel" id="tills-tab" data-tabname="tills" role="tab" aria-controls="tills_panel"
+                                   data-toggle="tab" data-bs-toggle="tab" data-target="#tills_panel" data-bs-target="#tills_panel">Tills</a>
                             </li>
                         </ul>
                     <div class="tab-content">
-                    <div class="tab-pane show active" id="tills_panel" role="tabpanel" aria-labelledby="tills-tab">
-                        [% IF !collect %]
-                            <div class="alert alert-info">
-                                Tills are not reporting. Turn on <a href="#settings_panel" data-goto="settings-tab">Collect till information</a>
-                                to see which PCs use each register, their printers and any problems.
-                            </div>
-                        [% END %]
-
-                        <div class="qz-filter">
-                            <label>Search: <input type="search" id="qz-search" autocomplete="off" /></label>
-                            <label><input type="checkbox" id="qz-problems" /> Only show problems</label>
-                        </div>
-
-                        [% IF !tills.size %]
-                            <div class="alert alert-info">No cash registers are configured for any library.</div>
-                        [% END %]
-
-                        [% n = 0 %]
-                        [% FOREACH branch IN tills %]
-                        <section data-branch-block>
-                            <h2>[% branch.name | html %]</h2>
-                            [% FOREACH register IN branch.registers %]
-                            <div class="page-section qz-register" data-register-block>
-                                <h3>[% register.name | html %]</h3>
-                                [% IF register.id != 'none' %]
-                                <p>
-                                    <label for="qz-default-[% register.id | html %]">Default for this register:</label>
-                                    <select id="qz-default-[% register.id | html %]" name="default|[% register.id | html %]">
-                                        <option value="">None</option>
-                                        [% FOREACH o IN register.default_options %]
-                                        <option value="[% o.name | html %]"[% IF o.name == register.default %] selected="selected"[% END %]>[% o.name | html %][% IF o.missing %] (not found on any PC)[% END %]</option>
-                                        [% END %]
-                                    </select>
-                                    <input type="hidden" name="orig|default|[% register.id | html %]" value="[% register.default | html %]" />
-                                </p>
-                                [% END %]
-
-                                <table class="table table-bordered table-striped">
-                                    <thead>
-                                        <tr>
-                                            <th style="width: 22%">PC</th>
-                                            <th style="width: 15%">Status</th>
-                                            <th style="width: 33%">Printer for this PC</th>
-                                            <th style="width: 8%">QZ Tray</th>
-                                            <th style="width: 14%">Last seen</th>
-                                            <th style="width: 8%"></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                    [% FOREACH pc IN register.pcs %]
-                                        [% n = n + 1 %]
-                                        [% search = [ branch.name, register.name, pc.label, pc.saved, register.default ] %]
-                                        [% FOREACH p IN pc.supported; search.push(p.name); END %]
-                                        <tr data-row data-problem="[% pc.problem %]" data-pc-ids="[% pc.pc_ids.join(' ') | html %]" data-search="[% search.join(' ') | html %]">
-                                            <td>[% pc.label | html %]<span class="badge text-bg-info badge-info qz-this-pc" hidden>This PC</span></td>
-                                            <td><span class="badge [% status_class.${pc.status} | html %]">[% status_label.${pc.status} | html %]</span></td>
-                                            <td>
-                                                [% IF pc.key != 'unidentified' && register.id != 'none' %]
-                                                <select name="pc|[% register.id | html %]|[% pc.key | html %]">
-                                                    <option value="">Automatic</option>
-                                                    [% FOREACH o IN pc.options %]
-                                                    <option value="[% o.name | html %]"[% IF o.name == pc.saved %] selected="selected"[% END %]>[% o.name | html %][% IF o.missing %] (not found on this PC)[% END %]</option>
-                                                    [% END %]
-                                                </select>
-                                                <input type="hidden" name="orig|pc|[% register.id | html %]|[% pc.key | html %]" value="[% pc.saved | html %]" />
-                                                [% ELSE %]-[% END %]
-                                            </td>
-                                            <td>[% pc.qz_version || '-' | html %]</td>
-                                            <td>[% pc.last_seen_formatted || '-' | html %]</td>
-                                            <td>
-                                                <button type="button" class="btn btn-default btn-sm" data-toggle="modal" data-bs-toggle="modal" data-target="#qz-pc-[% n %]" data-bs-target="#qz-pc-[% n %]">
-                                                    <i class="fa fa-eye"></i> Details
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    [% END %]
-                                    [% IF !register.pcs.size %]
-                                        [% search = [ branch.name, register.name, register.default ] %]
-                                        <tr data-row data-problem="0" data-search="[% search.join(' ') | html %]">
-                                            <td colspan="6" class="text-muted">No PCs seen yet</td>
-                                        </tr>
-                                    [% END %]
-                                    </tbody>
-                                </table>
-                            </div>
-                            [% END %]
-                        </section>
-                        [% END %]
-                    </div> <!-- /#tills_panel -->
-
-                    <div class="tab-pane" id="settings_panel" role="tabpanel" aria-labelledby="settings-tab">
+                    <div class="tab-pane show active" id="settings_panel" role="tabpanel" aria-labelledby="settings-tab">
                         <div class="page-section">
                             <fieldset class="rows">
                                 <legend>Options</legend>
@@ -278,6 +188,110 @@
                             </fieldset>
                         </div>
                     </div> <!-- /#settings_panel -->
+
+                    <div class="tab-pane" id="tills_panel" role="tabpanel" aria-labelledby="tills-tab">
+                        [% IF !collect %]
+                            <div class="alert alert-info">
+                                Tills are not reporting. Turn on <a href="#settings_panel" data-goto="settings-tab">Collect till information</a>
+                                to see which PCs use each register, their printers and any problems.
+                            </div>
+                        [% END %]
+
+                        <div class="qz-filter">
+                            <label>Search: <input type="search" id="qz-search" autocomplete="off" /></label>
+                            <label><input type="checkbox" id="qz-problems" /> Only show problems</label>
+                        </div>
+
+                        [% IF !tills.size %]
+                            <div class="alert alert-info">No cash registers are configured for any library.</div>
+                        [% END %]
+
+                        [% n = 0 %]
+                        [% FOREACH branch IN tills %]
+                        <section data-branch-block>
+                            <h2>[% branch.name | html %]</h2>
+                            [% FOREACH register IN branch.registers %]
+                            <div class="page-section qz-register" data-register-block>
+                                <h3>[% register.name | html %]</h3>
+                                [% IF register.id != 'none' %]
+                                <p>
+                                    <label for="qz-default-[% register.id | html %]">Default for this register:</label>
+                                    <select id="qz-default-[% register.id | html %]" name="default|[% register.id | html %]">
+                                        <option value="">None</option>
+                                        [% FOREACH o IN register.default_options %]
+                                        <option value="[% o.name | html %]"[% IF o.name == register.default %] selected="selected"[% END %]>[% o.name | html %][% IF o.missing %] (not found on any PC)[% END %]</option>
+                                        [% END %]
+                                    </select>
+                                    <input type="hidden" name="orig|default|[% register.id | html %]" value="[% register.default | html %]" />
+                                </p>
+                                [% END %]
+
+                                <table class="table table-bordered table-striped">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 22%">PC</th>
+                                            <th style="width: 15%">Status</th>
+                                            <th style="width: 33%">Printer for this PC</th>
+                                            <th style="width: 8%">QZ Tray</th>
+                                            <th style="width: 14%">Last seen</th>
+                                            <th style="width: 8%"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                    [% FOREACH pc IN register.pcs %]
+                                        [% n = n + 1 %]
+                                        [% search = [ branch.name, register.name, pc.label, pc.saved, register.default ] %]
+                                        [% FOREACH p IN pc.supported; search.push(p.name); END %]
+                                        <tr data-row data-problem="[% pc.problem %]" data-pc-ids="[% pc.pc_ids.join(' ') | html %]" data-search="[% search.join(' ') | html %]">
+                                            <td>[% pc.label | html %]<span class="badge text-bg-info badge-info qz-this-pc" hidden>This PC</span></td>
+                                            <td><span class="badge [% status_class.${pc.status} | html %]">[% status_label.${pc.status} | html %]</span></td>
+                                            <td>
+                                                [% IF pc.key != 'unidentified' && register.id != 'none' %]
+                                                <select name="pc|[% register.id | html %]|[% pc.key | html %]">
+                                                    <option value="">Automatic</option>
+                                                    [% FOREACH o IN pc.options %]
+                                                    <option value="[% o.name | html %]"[% IF o.name == pc.saved %] selected="selected"[% END %]>[% o.name | html %][% IF o.missing %] (not found on this PC)[% END %]</option>
+                                                    [% END %]
+                                                </select>
+                                                <input type="hidden" name="orig|pc|[% register.id | html %]|[% pc.key | html %]" value="[% pc.saved | html %]" />
+                                                [% IF !pc.supported.size && pc.unsupported.size %]
+                                                <div class="text-danger small"><i class="fa fa-exclamation-triangle"></i> Printers were discovered but none are currently supported. Contact OpenFifth to add support for these models.</div>
+                                                [% ELSIF !pc.supported.size %]
+                                                <div class="text-muted small"><i class="fa fa-info-circle"></i> No printers discovered on this PC yet. Visit a payment page on it to discover them.</div>
+                                                [% END %]
+                                                [% ELSE %]-[% END %]
+                                            </td>
+                                            <td>[% pc.qz_version || '-' | html %]</td>
+                                            <td>[% pc.last_seen_formatted || '-' | html %]</td>
+                                            <td>
+                                                <button type="button" class="btn btn-default btn-sm" data-toggle="modal" data-bs-toggle="modal" data-target="#qz-pc-[% n %]" data-bs-target="#qz-pc-[% n %]">
+                                                    <i class="fa fa-eye"></i> Details
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    [% END %]
+                                    [% IF !register.pcs.size %]
+                                        [% search = [ branch.name, register.name, register.default ] %]
+                                        <tr data-row data-problem="0" data-search="[% search.join(' ') | html %]">
+                                            <td colspan="6">
+                                                <i class="fa fa-info-circle"></i>
+                                                No printers have been discovered for this register yet.
+                                                [% IF collect %]
+                                                    Visit a payment page with this register selected to discover available printers.
+                                                [% ELSE %]
+                                                    Turn on <a href="#settings_panel" data-goto="settings-tab">Collect till information</a> to start discovering them.
+                                                [% END %]
+                                            </td>
+                                        </tr>
+                                    [% END %]
+                                    </tbody>
+                                </table>
+                            </div>
+                            [% END %]
+                        </section>
+                        [% END %]
+                    </div> <!-- /#tills_panel -->
+
                     </div> <!-- /.tab-content -->
                     </div> <!-- /.toptabs -->
 
@@ -290,44 +304,61 @@
                         <div class="modal-dialog modal-lg">
                             <div class="modal-content">
                                 <div class="modal-header">
-                                    <h1 class="modal-title" id="qz-pc-[% n %]-title">[% pc.label | html %] &mdash; [% branch.name | html %], [% register.name | html %]</h1>
+                                    <h1 class="modal-title" id="qz-pc-[% n %]-title">[% branch.name | html %]: [% register.name | html %] &#91;[% pc.label | html %]&#93;</h1>
                                     <button type="button" class="btn-close" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
                                 </div>
                                 <div class="modal-body">
-                                                    <p>
-                                                        QZ Tray: [% pc.qz_version || 'not known' | html %]<br />
-                                                        Hostname: [% pc.hostname || 'not known' | html %]<br />
-                                                        Browser ID: [% pc.pc_ids.join(', ') || 'none' | html %]
-                                                    </p>
+                                    <p><span class="badge [% status_class.${pc.status} | html %]">[% status_label.${pc.status} | html %]</span></p>
+                                    <p>
+                                        QZ Tray: [% pc.qz_version || 'not known' | html %]<br />
+                                        Hostname: [% pc.hostname || 'not known' | html %]<br />
+                                        Browser ID: [% pc.pc_ids.join(', ') || 'none' | html %]
+                                    </p>
+                                    [% IF pc.status == 'update_qz' %]
+                                    <div class="alert alert-warning"><i class="fa fa-exclamation-triangle"></i> This PC's QZ Tray is older than 2.2.2. Please update it.</div>
+                                    [% END %]
 
-                                                    <h2>Supported printers</h2>
-                                                    [% IF pc.supported.size %]
-                                                    <ul>[% FOREACH p IN pc.supported %]<li>[% p.name | html %] <small class="text-muted">last seen [% p.last_seen_formatted | html %]</small></li>[% END %]</ul>
-                                                    [% ELSE %]<p>None reported.</p>[% END %]
+                                    <h2>Supported printers</h2>
+                                    [% IF pc.supported.size %]
+                                    <ul class="list-unstyled">
+                                        [% FOREACH p IN pc.supported %]
+                                        <li class="text-success"><i class="fa fa-check-circle"></i> <strong>[% p.name | html %]</strong> <small class="text-muted">last seen [% p.last_seen_formatted | html %]</small></li>
+                                        [% END %]
+                                    </ul>
+                                    [% ELSE %]<p>None reported.</p>[% END %]
 
-                                                    [% IF pc.unsupported.size %]
-                                                    <h2>Unsupported printers</h2>
-                                                    <ul>[% FOREACH p IN pc.unsupported %]<li>[% p.name | html %] <small class="text-muted">last seen [% p.last_seen_formatted | html %]</small></li>[% END %]</ul>
-                                                    <p class="text-muted">These won't open a drawer. Contact OpenFifth to add support for a model.</p>
-                                                    [% END %]
+                                    [% IF pc.unsupported.size %]
+                                    <h2>Unsupported printers</h2>
+                                    <ul class="list-unstyled">
+                                        [% FOREACH p IN pc.unsupported %]
+                                        <li class="text-danger"><i class="fa fa-times-circle"></i> <strong>[% p.name | html %]</strong> <small class="text-muted">last seen [% p.last_seen_formatted | html %]</small></li>
+                                        [% END %]
+                                    </ul>
+                                    <div class="alert alert-warning"><i class="fa fa-info-circle"></i> Unsupported printers will not open a cash drawer. Contact OpenFifth to add support for these models.</div>
+                                    [% END %]
 
-                                                    <h2>Recent failures</h2>
-                                                    [% IF pc.failures.size %]
-                                                    [% FOREACH f IN pc.failures %]
-                                                    <p>
-                                                        <strong>[% f.category | html %]</strong> ([% f.failure_type | html %]), [% f.count | html %] time(s)<br />
-                                                        [% IF f.error_message %][% f.error_message | html %]<br />[% END %]
-                                                        [% IF f.printer %]Printer: [% f.printer | html %]<br />[% END %]
-                                                        [% IF f.timeout_ms %]Timed out after [% f.timeout_ms | html %] ms<br />[% END %]
-                                                        <small class="text-muted">
-                                                            First [% f.first_seen_formatted | html %], last [% f.last_seen_formatted | html %]<br />
-                                                            [% IF f.page_url %]Page: [% f.page_url | html %]<br />[% END %]
-                                                            [% IF f.user_agent %]Browser: [% f.user_agent | html %][% END %]
-                                                        </small>
-                                                    </p>
-                                                    [% END %]
-                                                    [% ELSE %]<p>None recorded.</p>[% END %]
-
+                                    <h2>Recent failures</h2>
+                                    [% IF pc.failures.size %]
+                                        [% FOREACH f IN pc.failures %]
+                                        <div class="mb-3">
+                                            <p class="mb-1">
+                                                <span class="badge text-bg-secondary badge-secondary">[% f.category | html %]</span>
+                                                <span class="badge text-bg-danger badge-danger">[% f.failure_type | html %]</span>
+                                                <strong>[% f.count | html %]</strong> failure(s)
+                                            </p>
+                                            [% IF f.error_message %]<div class="text-danger"><i class="fa fa-exclamation-triangle"></i> [% f.error_message | html %]</div>[% END %]
+                                            [% IF f.printer %]<div>Printer: [% f.printer | html %]</div>[% END %]
+                                            [% IF f.timeout_ms %]<div>Timed out after [% f.timeout_ms | html %] ms</div>[% END %]
+                                            <div class="text-muted small">
+                                                First [% f.first_seen_formatted | html %], last [% f.last_seen_formatted | html %]<br />
+                                                [% IF f.page_url %]Page: [% f.page_url | html %]<br />[% END %]
+                                                [% IF f.user_agent %]Browser: [% f.user_agent | html %][% END %]
+                                            </div>
+                                        </div>
+                                        [% END %]
+                                    [% ELSE %]
+                                        <p class="text-success"><i class="fa fa-check-circle"></i> No failures recorded.</p>
+                                    [% END %]
                                 </div>
                                 <div class="modal-footer">
                                     [% IF register.id != 'none' || pc.key != 'unidentified' %]
@@ -336,7 +367,7 @@
                                         <i class="fa fa-trash"></i> Forget this PC
                                     </button>
                                     [% END %]
-                                    <button type="button" class="btn btn-default" data-dismiss="modal" data-bs-dismiss="modal">Close</button>
+                                    <button type="button" class="btn btn-primary" data-dismiss="modal" data-bs-dismiss="modal">Close</button>
                                 </div>
                             </div>
                         </div>

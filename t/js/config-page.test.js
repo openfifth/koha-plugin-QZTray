@@ -45,3 +45,32 @@ test('the tab named in the address is opened', () => {
     win.QZConfigPage.openTabFromHash(doc, '');
     assert.equal(clicked.length, 1);
 });
+
+test('Settings is the first tab and the one open by default', () => {
+    assert.ok(template.indexOf('id="settings-tab"') < template.indexOf('id="tills-tab"'));
+    assert.match(template, /class="nav-link active" href="#settings_panel"/);
+    assert.match(template, /class="tab-pane show active" id="settings_panel"/);
+    assert.match(template, /class="tab-pane" id="tills_panel"/);
+});
+
+test('choosing a tab records it in the address, so saving returns to it', () => {
+    const calls = [];
+    const history = { replaceState: (a, b, url) => calls.push(url) };
+    win.QZConfigPage.rememberTab(history, { getAttribute: () => '#tills_panel' });
+    assert.deepEqual(calls, ['#tills_panel']);
+});
+
+test('a register or PC with nothing to choose says why', () => {
+    assert.ok(template.includes('No printers have been discovered for this register yet.'));
+    assert.ok(template.includes('Visit a payment page with this register selected to discover available printers.'));
+    assert.ok(template.includes('Printers were discovered but none are currently supported.'));
+});
+
+test('details modal: title, default button, and colour with icons', () => {
+    assert.ok(template.includes('[% branch.name | html %]: [% register.name | html %] &#91;[% pc.label | html %]&#93;'));
+    assert.match(template, /<button type="button" class="btn btn-primary" data-dismiss="modal" data-bs-dismiss="modal">Close<\/button>/);
+    const modal = template.slice(template.indexOf('<div class="modal"'));
+    for (const markup of ['text-success', 'fa-check-circle', 'text-danger', 'fa-times-circle', 'fa-exclamation-triangle']) {
+        assert.ok(modal.includes(markup), markup);
+    }
+});
