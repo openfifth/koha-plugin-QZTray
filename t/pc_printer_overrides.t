@@ -219,6 +219,9 @@ subtest 'other Epson printers' => sub {
         ( map { "EPSON TM-H6000$_ Receipt" } '', 'II', 'III', 'IV', 'V', 'VI' ),
         'EPSON TM-H6000IV Slip',
         ( map { "EPSON TM-T20$_ Receipt" } '', 'II', 'III', 'IV', 'X' ),
+        ( map { "EPSON TM-T70$_ Receipt" } '', 'II' ),
+        ( map { "EPSON TM-T82$_ Receipt" } '', 'II', 'III', 'IIIL', 'X' ),
+        ( map { "EPSON TM-m30$_ Receipt" } '', 'II', 'III' ),
         'EPSON TM-T(180dpi) Receipt6',
         'EPSON TM-T(203dpi) Receipt6',
     );

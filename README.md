@@ -140,6 +140,7 @@ without opening the drawer.
 - Epson TM-T88 series (the original through to the VII)
 - Epson TM-H6000 series (receipt and slip)
 - Epson TM-T20 series
+- Epson TM-T70, TM-T82 and TM-m30 series
 - Epson TM-T(180dpi) and TM-T(203dpi), the names some Epson drivers use
 - Metapace T-series
 - Citizen CBM1000, including Type II
