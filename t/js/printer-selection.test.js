@@ -48,6 +48,7 @@ function setup(opts) {
     win.fetch = (url, init) => { win.fetchCalls.push({ url, body: init && JSON.parse(init.body) }); return Promise.resolve({ ok: true }); };
     win.qz = {
         printers: { find: async () => win.state.printers, getDefault: async () => win.state.def },
+        api: { getVersion: async () => win.state.version || '2.2.4' },
         networking: {
             hostname: async () => {
                 if (win.state.hostname === null) throw new Error('no hostname');
@@ -56,6 +57,8 @@ function setup(opts) {
         }
     };
 
+    win.setTimeout = setTimeout;
+    win.clearTimeout = clearTimeout;
     vm.createContext(win);
     for (const f of ['qz-config.js', 'qz-messaging.js', 'qz-availability.js', 'qz-drawer.js', 'qz-printer-picker.js']) {
         vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), win, { filename: f });
@@ -276,3 +279,48 @@ test('drawer: failures are classified for diagnostics', () => {
     assert.equal(drawer._drawerFailureType(new Error('WebSocket closed')), 'websocket');
     assert.equal(drawer._drawerFailureType(new Error('boom')), 'error');
 });
+
+// The PC hostname lookup is optional and must never stop the drawer. Before
+// QZ Tray 2.2.2 the library's hostname() can stay pending for ever.
+for (const [version, asks] of [['2.1.0', false], ['2.2.1', false], ['2.2.2', true], ['2.2.4-SNAPSHOT', true], ['2.3.0', true]]) {
+    test(`hostname lookup on QZ ${version}: ${asks ? 'asked' : 'skipped'}`, async () => {
+        const { win, drawer } = setup();
+        let calls = 0;
+        win.state.version = version;
+        win.qz.networking.hostname = async () => { calls++; return 'PC1'; };
+        assert.equal(await drawer._getHostname(), asks ? 'pc1' : '');
+        assert.equal(calls, asks ? 1 : 0);
+    });
+}
+
+const EPSON = 'EPSON TM-T88V Receipt';
+const support = { _default: { bytes: [1] }, 'TM-T88V': { bytes: [2] }, 'Bixolon SRP-350': { bytes: [3] } };
+const scenarios = [
+    ['system default', {}, [EPSON, 'Fax'], EPSON],
+    ['explicit printer', { registerMappings: { 5: EPSON } }, [EPSON, 'Bixolon SRP-350plusIII'], EPSON],
+    ['missing printer', { registerMappings: { 5: 'Bixolon SRP-350plusIII' } }, [EPSON, 'Fax'], null],
+    ['(Copy N)', { registerMappings: { 5: EPSON } }, [EPSON + ' (Copy 1)'], EPSON + ' (Copy 1)'],
+    ['multiple printers', {}, [EPSON, 'Bixolon SRP-350plusIII'], 'Bixolon SRP-350plusIII']
+];
+for (const [name, config, printers, expected] of scenarios) {
+    for (const [mode, version, lookup] of [
+        ['old QZ, lookup would hang', '2.2.1', () => new Promise(() => {})],
+        ['new QZ, lookup never answers', '2.2.4', () => new Promise(() => {})],
+        ['new QZ, lookup rejects', '2.2.4', async () => { throw new Error('denied'); }]
+    ]) {
+        test(`${name}: ${mode}`, { timeout: 5000 }, async () => {
+            const { win, drawer } = setup({
+                printers,
+                config: Object.assign({ printerSupport: support }, config),
+                picker: async (p) => ({ printer: p[1], save: false })
+            });
+            win.state.version = version;
+            win.qz.networking.hostname = lookup;
+            if (expected === null) {
+                await assert.rejects(drawer._getPrinter(), /Printer not found/);
+            } else {
+                assert.equal(await drawer._getPrinter(), expected);
+            }
+        });
+    }
+}

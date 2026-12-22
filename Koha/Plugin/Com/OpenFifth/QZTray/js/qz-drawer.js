@@ -6,6 +6,8 @@
 (function(window) {
     'use strict';
 
+    var HOSTNAME_TIMEOUT_MS = 2000;
+
     function QZDrawer(config, messaging, auth, availability, picker) {
         this.config = config;
         this.messaging = messaging;
@@ -220,18 +222,43 @@
             if (this._hostname) {
                 return Promise.resolve(this._hostname);
             }
-            return Promise.resolve()
-                .then(function() { return qz.networking.hostname(); })
+            var timer;
+            var lookup = Promise.resolve()
+                .then(function() { return qz.api.getVersion(); })
+                .then(function(version) {
+                    // Before QZ Tray 2.2.2, qz.networking.hostname() is emulated
+                    // with networking.device by a wrapper that never settles if
+                    // that call fails. Don't ask those versions at all.
+                    if (!self._hasHostnameCall(version)) {
+                        return '';
+                    }
+                    return qz.networking.hostname();
+                });
+            // The per-PC features are optional: never let them block the drawer.
+            var timeout = new Promise(function(resolve, reject) {
+                timer = setTimeout(function() {
+                    reject(new Error('Timed out asking QZ Tray for the hostname'));
+                }, HOSTNAME_TIMEOUT_MS);
+            });
+
+            return Promise.race([lookup, timeout])
                 .then(function(host) {
+                    clearTimeout(timer);
                     self._hostname = self.config.normaliseHostname(host);
                     return self._hostname;
                 })
                 .catch(function(err) {
+                    clearTimeout(timer);
                     if (window.qzConfig.debugMode) {
                         console.log('QZ Tray: Could not determine PC hostname:', err);
                     }
                     return '';
                 });
+        },
+
+        _hasHostnameCall: function(version) {
+            var v = String(version || '').split(/[.\-+]/).map(function(n) { return parseInt(n, 10) || 0; });
+            return (v[0] - 2 || (v[1] || 0) - 2 || (v[2] || 0) - 2) >= 0;
         },
 
         _listPrinters: function() {

@@ -12,6 +12,10 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+### Fixed
+
+- The cash drawer no longer stops working on PCs running QZ Tray older than 2.2.2. The PC hostname lookup added in 1.3.0 could stay pending for ever on those versions, so nothing was printed and no error was shown. The hostname is now only requested from QZ Tray 2.2.2 or later, and the lookup is abandoned after 2 seconds. Printers cannot be remembered per PC on older versions.
+
 ## [1.3.0] - 2026-12-14
 
 ### Added
