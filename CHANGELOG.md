@@ -12,6 +12,8 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-22
+
 ### Changed
 
 - **Koha 24.11 or later is now required** (was 22.05; the configuration page already needed 24.05).
@@ -161,7 +163,8 @@ along with the comparison links — do not edit the heading or the links by hand
 - Debug mode for troubleshooting
 - Integration with Koha POS payment workflows
 
-[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.2.4...v1.3.0
 [1.2.4]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.2.3...v1.2.4
