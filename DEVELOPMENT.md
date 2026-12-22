@@ -110,6 +110,31 @@ The workflow runs tests against three Koha versions:
 
 Tests are run using koha-testing-docker in the GitHub Actions environment.
 
+JavaScript tests run with `npm run test:js` (Node 18 or later, no
+dependencies), both locally and in CI.
+
+### Perl dependencies
+
+The certificate features use CPAN modules that are not part of every Koha
+install. They are optional, so `cpanfile` lists them as `recommends` and CI does
+not install them. Anything the plugin cannot run without should be `requires`,
+which CI installs with `cpanm --installdeps`.
+
+## Template conventions
+
+Following `koha-plugin-template`, and enforced by `t/19-template-conventions.t`
+and `t/18-configure-csrf.t`:
+
+- **Use core's wrapper**, `wrapper-staff-tool-plugin.inc`, with `method` and
+  `plugin_title` set. Don't hand-build the page skeleton.
+- **State changes are POST only**, with `csrf-token.inc` and an `op` starting
+  `cud-` (`cud-save`, `cud-upload`, `cud-forget|...`). Never a `save=1` flag.
+- **Read parameters with `scalar`** and **escape output** (`| html`, `| uri`).
+- **Content-Security-Policy:** every `<script>` and `<style>` carries
+  `nonce="[% Koha.CSPNonce | $raw %]"` (inline scripts generated in Perl use
+  `_csp_nonce`), and there are no inline event handlers.
+- **Minimum Koha version** is 24.11.
+
 ## Customization
 
 You can customize the workflow by:

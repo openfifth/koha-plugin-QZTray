@@ -66,6 +66,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Run JavaScript tests
+        run: npm run test:js
+
       - name: Get Koha Version Branch Name
         id: koha-version
         uses: "bywatersolutions/github-action-koha-get-version-by-label@v2"

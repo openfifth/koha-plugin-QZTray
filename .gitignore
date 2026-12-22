@@ -29,3 +29,4 @@ coverage/
 
 # AI assistant files
 CLAUDE.md
+.claude/

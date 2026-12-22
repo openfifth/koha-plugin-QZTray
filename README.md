@@ -24,6 +24,16 @@ sudo apt update
 sudo apt install libcrypt-openssl-x509-perl
 ```
 
+### Content-Security-Policy
+
+Where Koha (26.05 or later) enforces a Content-Security-Policy on the staff
+interface, the browser must also be allowed to connect to QZ Tray on the PC.
+Koha's suggested policy does not allow this. Add a `connect-src` directive:
+
+```
+connect-src 'self' ws://localhost:8182 ws://localhost:8283 ws://localhost:8384 ws://localhost:8485 wss://localhost:8181 wss://localhost:8282 wss://localhost:8383 wss://localhost:8484 ws://localhost.qz.io:8182 ws://localhost.qz.io:8283 ws://localhost.qz.io:8384 ws://localhost.qz.io:8485 wss://localhost.qz.io:8181 wss://localhost.qz.io:8282 wss://localhost.qz.io:8383 wss://localhost.qz.io:8484;
+```
+
 ### Client-Side Requirements
 
 - **QZ Tray** installed on client workstations
@@ -32,7 +42,7 @@ sudo apt install libcrypt-openssl-x509-perl
 
 ### Koha Requirements
 
-- Koha 22.05 or later
+- Koha 24.11 or later
 - Cash management permissions enabled
 - At least one cash register configured per library
 
