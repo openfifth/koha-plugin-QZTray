@@ -281,6 +281,10 @@
                 "type": "string",
                 "description": "Hostname of the PC, where QZ Tray can report it"
               },
+              "pc_id": {
+                "type": "string",
+                "description": "Random ID of the browser on this PC"
+              },
               "page_url": {
                 "type": "string",
                 "description": "URL where printers were discovered"
@@ -369,6 +373,14 @@
               "failure_type": {
                 "type": "string",
                 "description": "Failure type, e.g. 'timeout', 'error', 'printer_not_found'"
+              },
+              "pc_id": {
+                "type": "string",
+                "description": "Random ID of the browser on this PC"
+              },
+              "hostname": {
+                "type": "string",
+                "description": "Hostname of the PC, where known"
               },
               "printer": {
                 "type": "string",
@@ -482,7 +494,6 @@
           "schema": {
             "type": "object",
             "required": [
-              "hostname",
               "printer"
             ],
             "properties": {
@@ -493,6 +504,10 @@
               "register_id": {
                 "type": "string",
                 "description": "Register the choice applies to (falls back to session register if omitted)"
+              },
+              "pc_id": {
+                "type": "string",
+                "description": "Random ID of the browser on this PC"
               },
               "printer": {
                 "type": "string",

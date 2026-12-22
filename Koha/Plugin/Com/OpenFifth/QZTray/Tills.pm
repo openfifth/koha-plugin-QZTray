@@ -82,6 +82,20 @@ sub record_failure {
     return $key;
 }
 
+# The key a PC's record and saved printer live under
+sub key_for {
+    my ( $records, $branch, $register_id, $hostname, $pc_id ) = @_;
+
+    my $key = clean_hostname($hostname);
+    return $key if $key;
+
+    my $id = clean_pc_id($pc_id) or return 'unidentified';
+    my $pcs = $records->{ $branch || 'unknown' }{ $register_id || 'none' } || {};
+    ($key) = grep { $pcs->{$_}{pc_ids}{$id} } sort keys %$pcs;
+
+    return $key || "browser-$id";
+}
+
 sub prune {
     my ( $records, $now ) = @_;
 
@@ -283,12 +297,7 @@ sub _pc_for {
     my $id       = clean_pc_id( $report->{pc_id} );
     my $hostname = clean_hostname( $report->{hostname} );
 
-    my $key = $hostname;
-    if ( !$key && $id ) {
-        ($key) = grep { $pcs->{$_}{pc_ids}{$id} } sort keys %$pcs;
-        $key ||= "browser-$id";
-    }
-    $key ||= 'unidentified';
+    my $key = key_for( $records, $branch, $register_id, $hostname, $id );
 
     my $pc = $pcs->{$key} ||= {};
     $pc->{hostname} = $hostname if $hostname;

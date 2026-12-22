@@ -59,6 +59,8 @@ eval {
     $OPENSSL_AVAILABLE = 0;
 };
 
+use Koha::Plugin::Com::OpenFifth::QZTray::Tills;
+
 our $VERSION         = '1.4.0';
 our $MINIMUM_VERSION = "22.05.00";
 our $MAXIMUM_VERSION = "26.05.00";
@@ -173,20 +175,6 @@ sub configure {
     # Migrate any existing plain text data to encrypted storage
     $self->migrate_to_encrypted_storage();
 
-    # Handle clear printer discovery data action
-    if ($cgi->param('clear_printer_discovery')) {
-        $self->_clear_printer_discovery();
-        print $cgi->redirect("/cgi-bin/koha/plugins/run.pl?class=" . ref($self) . "&method=configure");
-        return;
-    }
-
-    # Handle clear connection failure diagnostics action
-    if ($cgi->param('clear_connection_failures')) {
-        $self->_clear_connection_failures();
-        print $cgi->redirect("/cgi-bin/koha/plugins/run.pl?class=" . ref($self) . "&method=configure");
-        return;
-    }
-
     # Handle removal of a per-PC printer override (value: "<register_id>|<hostname>")
     if ( my $clear_override = $cgi->param('clear_pc_override') ) {
         my ( $override_register, $override_host ) = split /\|/, $clear_override, 2;
@@ -222,7 +210,7 @@ sub configure {
         );
 
         # Get printer discovery data (always loaded for printer settings)
-        my $discovery = $self->_get_printer_discovery();
+        my $discovery = {};
 
         # Group registers by library and add supported printer data
         my %registers_by_library;
@@ -283,7 +271,7 @@ sub configure {
         # and QZ Tray connection/drawer diagnostics share the same branch ->
         # register grouping, so they are merged into a single structure: each
         # register carries its discovered printers *and* any recorded failures.
-        my $connection_failures = $self->_get_connection_failures();
+        my $connection_failures = {};
         my $debug_data = [];
         my $debug_has_failures = 0;
         my $debug_old_qz = [];
@@ -649,6 +637,10 @@ sub install {
 
 sub upgrade {
     my ( $self, $args ) = @_;
+
+    # Recorded per register before; cannot be assigned to a PC
+    $self->store_data( { printer_discovery => undef, connection_failures => undef } );
+
     return 1;
 }
 
@@ -692,7 +684,7 @@ sub _generate_qz_js {
 
     # Get debug mode, discovery mode, and auto-submit settings
     my $debug_mode = $self->retrieve_data('debug_mode') || 0;
-    my $discovery_mode = $self->retrieve_data('discovery_mode') || 0;
+    my $collect = $self->_collect_enabled;
     my $auto_submit_after_drawer = $self->retrieve_data('auto_submit_after_drawer') || 0;
     my $availability_timeout_ms = $self->_availability_timeout_ms;
     my $auto_remember_pc_printer = $self->retrieve_data('auto_remember_pc_printer') || 0;
@@ -728,7 +720,7 @@ window.qzConfig = {
     autoRememberPcPrinter: $auto_remember_pc_printer,
     currentRegister: '$current_register_escaped',
     debugMode: $debug_mode,
-    discoveryMode: $discovery_mode,
+    collectTillInfo: $collect,
     autoSubmitAfterDrawer: $auto_submit_after_drawer,
     availabilityTimeoutMs: $availability_timeout_ms,
     printerSupport: JSON.parse('$printer_support_json')
@@ -1218,143 +1210,113 @@ sub migrate_to_encrypted_storage {
     }
 }
 
-=head3 _log_printer_discovery
+=head3 _collect_enabled
 
-Log discovered printers for a branch+register combination (only when debug mode is enabled)
-
-    $self->_log_printer_discovery({
-        branch_code => 'MAIN',
-        branch_name => 'Main Library',
-        register_id => '1',
-        register_name => 'Register 1',
-        printers => ['Epson TM-T88V', 'HP LaserJet'],
-        page_url => '/pos/pay.pl'
-    });
-
-Stores data in a nested structure: branch -> register -> printer with per-printer timestamps.
+Whether tills should report what they see. Falls back to the two switches this
+replaced until the setting has been saved.
 
 =cut
 
-sub _log_printer_discovery {
-    my ($self, $discovery_data) = @_;
-
-    return unless $discovery_data && ref($discovery_data) eq 'HASH';
-
-    # Retrieve existing printer discovery data
-    my $printer_discovery_json = $self->retrieve_data('printer_discovery') || '{}';
-    my $printer_discovery = {};
-    eval { $printer_discovery = decode_json($printer_discovery_json); };
-
-    # If decode failed, start fresh
-    $printer_discovery = {} unless ref($printer_discovery) eq 'HASH';
-
-    my $branch_code = $discovery_data->{branch_code} || 'unknown';
-    my $register_id = $discovery_data->{register_id} || 'none';
-    my $current_time = time();
-
-    # Initialize branch if it doesn't exist
-    $printer_discovery->{$branch_code} ||= {
-        branch_name => $discovery_data->{branch_name} || $branch_code,
-        registers => {}
-    };
-
-    # Update branch name if provided
-    if ($discovery_data->{branch_name}) {
-        $printer_discovery->{$branch_code}->{branch_name} = $discovery_data->{branch_name};
-    }
-
-    # Initialize register if it doesn't exist
-    $printer_discovery->{$branch_code}->{registers}->{$register_id} ||= {
-        register_name => $discovery_data->{register_name} || '',
-        printers => {}
-    };
-
-    # Update register name if provided
-    if ($discovery_data->{register_name}) {
-        $printer_discovery->{$branch_code}->{registers}->{$register_id}->{register_name} =
-            $discovery_data->{register_name};
-    }
-
-    # Update printer timestamps
-    my $register_data = $printer_discovery->{$branch_code}->{registers}->{$register_id};
-    foreach my $printer (@{$discovery_data->{printers} || []}) {
-        if (!exists $register_data->{printers}->{$printer}) {
-            # New printer - set first_seen
-            $register_data->{printers}->{$printer} = {
-                first_seen => $current_time,
-                last_seen => $current_time
-            };
-        } else {
-            # Existing printer - update last_seen
-            $register_data->{printers}->{$printer}->{last_seen} = $current_time;
-        }
-    }
-
-    my $qz_version = $self->_sanitize_qz_version( $discovery_data->{qz_version} );
-    if ($qz_version) {
-        # Several PCs share a register, so keep every version seen
-        my $seen = $register_data->{qz_versions}->{$qz_version} ||= { first_seen => $current_time };
-        $seen->{last_seen} = $current_time;
-        my $hostname = $self->_sanitize_hostname( $discovery_data->{hostname} );
-        $seen->{hostnames}->{$hostname} = $current_time if length $hostname;
-    }
-
-    # Store updated discovery data
-    $self->store_data({
-        printer_discovery => JSON::encode_json($printer_discovery)
-    });
-
-    # Also log to Koha log for permanent record
-    my $printer_count = scalar(keys %{$register_data->{printers}});
-    $self->_log_event('debug', 'Printer discovery logged', {
-        branch_code => $branch_code,
-        register_id => $register_id,
-        printer_count => $printer_count,
-        action => 'printer_discovery_debug'
-    });
-}
-
-=head3 _get_printer_discovery
-
-Retrieve printer discovery data for display in configuration UI
-
-    my $discovery = $self->_get_printer_discovery();
-
-Returns nested hash reference: branch_code -> registers -> register_id -> printers -> printer_name -> {first_seen, last_seen}.
-
-=cut
-
-sub _get_printer_discovery {
+sub _collect_enabled {
     my ($self) = @_;
 
-    my $printer_discovery_json = $self->retrieve_data('printer_discovery') || '{}';
-    my $printer_discovery = {};
-    eval { $printer_discovery = decode_json($printer_discovery_json); };
+    my $collect = $self->retrieve_data('collect_till_information');
+    return $collect ? 1 : 0 if defined $collect;
 
-    # If decode failed, return empty hash
-    $printer_discovery = {} unless ref($printer_discovery) eq 'HASH';
-
-    return $printer_discovery;
+    return $self->retrieve_data('discovery_mode') || $self->retrieve_data('debug_mode') ? 1 : 0;
 }
 
-=head3 _clear_printer_discovery
+=head3 _get_till_records
 
-Clear all printer discovery data
-
-    $self->_clear_printer_discovery();
+Per-PC records, see L<Koha::Plugin::Com::OpenFifth::QZTray::Tills>.
 
 =cut
 
-sub _clear_printer_discovery {
+sub _get_till_records {
     my ($self) = @_;
 
-    $self->store_data({
-        printer_discovery => '{}'
+    my $records = {};
+    eval { $records = decode_json( $self->retrieve_data('till_records') || '{}' ); };
+
+    return ref($records) eq 'HASH' ? $records : {};
+}
+
+=head3 _record_till_report
+
+A till connected to QZ Tray and reported its printers.
+
+=cut
+
+sub _record_till_report {
+    my ( $self, $report ) = @_;
+
+    return $self->_update_till_records( \&Koha::Plugin::Com::OpenFifth::QZTray::Tills::record_report, $report );
+}
+
+=head3 _record_till_failure
+
+A till failed to reach QZ Tray, or to use it.
+
+=cut
+
+sub _record_till_failure {
+    my ( $self, $failure ) = @_;
+
+    my $key = $self->_update_till_records( \&Koha::Plugin::Com::OpenFifth::QZTray::Tills::record_failure, $failure );
+
+    $self->_log_event('warning', 'QZ Tray diagnostic failure logged', {
+        branch_code   => $failure->{branch},
+        register_id   => $failure->{register_id},
+        pc            => $key,
+        category      => $failure->{category},
+        failure_type  => $failure->{failure_type},
+        error_message => $failure->{error_message},
+        action        => 'qz_diagnostic'
     });
 
-    $self->_log_event('info', 'Printer discovery data cleared', {
-        action => 'clear_printer_discovery'
-    });
+    return $key;
+}
+
+sub _update_till_records {
+    my ( $self, $record, $report ) = @_;
+
+    my $records   = $self->_get_till_records;
+    my $overrides = $self->_get_pc_printer_overrides;
+    my $codec     = JSON->new->canonical;
+    my $before    = $codec->encode($overrides);
+
+    my %entry = ( now => time, %$report );
+    my $key   = $record->( $records, $overrides, \%entry );
+    Koha::Plugin::Com::OpenFifth::QZTray::Tills::prune( $records, $entry{now} );
+
+    my %store = ( till_records => JSON::encode_json($records) );
+    # Only when a merge moved a choice, so a concurrent save isn't undone
+    my $after = $codec->encode($overrides);
+    $store{pc_printer_overrides} = JSON::encode_json($overrides) if $after ne $before;
+    $self->store_data( \%store );
+
+    return $key;
+}
+
+=head3 _forget_pc
+
+Remove one PC from a register: what it reported and the printer chosen for it.
+
+=cut
+
+sub _forget_pc {
+    my ( $self, $branch, $register_id, $key ) = @_;
+
+    my $records = $self->_get_till_records;
+    if ( $records->{$branch} && $records->{$branch}{$register_id} ) {
+        delete $records->{$branch}{$register_id}{$key};
+        delete $records->{$branch}{$register_id} unless %{ $records->{$branch}{$register_id} };
+        delete $records->{$branch} unless %{ $records->{$branch} };
+        $self->store_data( { till_records => JSON::encode_json($records) } );
+    }
+    $self->_clear_pc_printer_override( $key, $register_id );
+
+    return;
 }
 
 =head3 _availability_timeout_ms
@@ -1491,53 +1453,7 @@ characters that are valid in a hostname. Returns '' for unusable input.
 sub _sanitize_hostname {
     my ($self, $hostname) = @_;
 
-    return '' unless defined $hostname;
-    $hostname = lc $hostname;
-    $hostname =~ s/[^a-z0-9._-]//g;
-    $hostname = substr($hostname, 0, 255) if length($hostname) > 255;
-
-    return $hostname;
-}
-
-=head3 _sanitize_qz_version
-
-Return a QZ Tray version string such as C<2.2.4> or C<2.2.4-SNAPSHOT>, or ''
-if the input doesn't look like one.
-
-=cut
-
-sub _sanitize_qz_version {
-    my ($self, $version) = @_;
-
-    return '' unless defined $version && length($version) <= 32;
-    return $version =~ /\A(\d+(?:\.\d+){1,3}(?:[-+][0-9A-Za-z.]+)?)\z/ ? $1 : '';
-}
-
-=head3 _format_qz_versions
-
-Turn the stored C<qz_versions> hash of one register into a sorted, display-ready
-list. Versions older than 2.2.2 are flagged with C<needs_update>.
-
-=cut
-
-sub _format_qz_versions {
-    my ($self, $versions) = @_;
-
-    return [] unless ref $versions eq 'HASH';
-
-    my @list;
-    foreach my $version ( sort keys %$versions ) {
-        my ( $major, $minor, $patch ) = map { $_ // 0 } $version =~ /\A(\d+)\.(\d+)(?:\.(\d+))?/;
-        my $seen = $versions->{$version};
-        push @list, {
-            version             => $version,
-            needs_update        => ( $major <=> 2 || $minor <=> 2 || $patch <=> 2 ) < 0 ? 1 : 0,
-            hostnames           => [ sort keys %{ $seen->{hostnames} || {} } ],
-            last_seen_formatted => scalar( localtime( $seen->{last_seen} ) ),
-        };
-    }
-
-    return \@list;
+    return Koha::Plugin::Com::OpenFifth::QZTray::Tills::clean_hostname($hostname);
 }
 
 =head3 _get_pc_printer_overrides
@@ -1656,49 +1572,6 @@ sub _clear_pc_printer_override {
     });
 
     return 1;
-}
-
-=head3 _get_connection_failures
-
-Retrieve connection failure data for display in the configuration UI.
-
-    my $failures = $self->_get_connection_failures();
-
-Returns nested hash reference: branch_code -> registers -> register_id -> failure details.
-
-=cut
-
-sub _get_connection_failures {
-    my ($self) = @_;
-
-    my $failures_json = $self->retrieve_data('connection_failures') || '{}';
-    my $failures = {};
-    eval { $failures = decode_json($failures_json); };
-
-    # If decode failed, return empty hash
-    $failures = {} unless ref($failures) eq 'HASH';
-
-    return $failures;
-}
-
-=head3 _clear_connection_failures
-
-Clear all stored connection failure diagnostics.
-
-    $self->_clear_connection_failures();
-
-=cut
-
-sub _clear_connection_failures {
-    my ($self) = @_;
-
-    $self->store_data({
-        connection_failures => '{}'
-    });
-
-    $self->_log_event('info', 'Connection failure data cleared', {
-        action => 'clear_connection_failures'
-    });
 }
 
 =head3 _get_printer_drawer_code

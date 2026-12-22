@@ -1,5 +1,5 @@
 use Modern::Perl;
-use Test::More tests => 9;
+use Test::More tests => 8;
 use Test::MockModule;
 use JSON::MaybeXS qw(decode_json encode_json);
 use Path::Tiny qw(path);
@@ -157,44 +157,22 @@ subtest 'corrupt stored data is tolerated' => sub {
     );
 };
 
-subtest '_sanitize_qz_version' => sub {
-    plan tests => 6;
-
-    is( $plugin->_sanitize_qz_version('2.2.4'),          '2.2.4',          'release' );
-    is( $plugin->_sanitize_qz_version('2.2.4-SNAPSHOT'), '2.2.4-SNAPSHOT', 'suffix kept' );
-    is( $plugin->_sanitize_qz_version(undef),            '',               'undef' );
-    is( $plugin->_sanitize_qz_version('<script>'),       '',               'junk' );
-    is( $plugin->_sanitize_qz_version("2.2.4\n<b>"),     '',               'trailing junk' );
-    is( $plugin->_sanitize_qz_version( '2.' . '1' x 40 ), '',              'over-long' );
+subtest 'collect setting migrates from the old switches' => sub {
+    reset_store();
+    ok( !$plugin->_collect_enabled );
+    $data{debug_mode} = 1;
+    ok( $plugin->_collect_enabled );
+    $data{collect_till_information} = 0;
+    ok( !$plugin->_collect_enabled );
 };
 
-subtest 'QZ versions seen per register' => sub {
-    plan tests => 6;
+subtest 'reports and forgetting are stored' => sub {
     reset_store();
-
-    my %seen = ( branch_code => 'CPL', register_id => 1, printers => ['Fax'] );
-    $plugin->_log_printer_discovery( { %seen, qz_version => '2.2.4', hostname => 'PC1' } );
-    $plugin->_log_printer_discovery( { %seen, qz_version => '2.2.1' } );
-    $plugin->_log_printer_discovery( {%seen} );
-
-    my $register = $plugin->_get_printer_discovery->{CPL}{registers}{1};
-    my $list     = $plugin->_format_qz_versions( $register->{qz_versions} );
-
-    is_deeply( [ map { $_->{version} } @$list ],      [ '2.2.1', '2.2.4' ], 'every version is kept' );
-    is_deeply( [ map { $_->{needs_update} } @$list ], [ 1,       0 ],       'old versions are flagged' );
-    is_deeply( $list->[0]{hostnames}, [],      'no hostname from an old version' );
-    is_deeply( $list->[1]{hostnames}, ['pc1'], 'hostname kept, normalised' );
-    ok( $list->[0]{last_seen_formatted}, 'last seen is shown' );
-    is_deeply( $plugin->_format_qz_versions(undef), [], 'no data gives an empty list' );
-};
-
-subtest 'QZ version on failure diagnostics' => sub {
-    plan tests => 1;
-    reset_store();
-
-    $plugin->_log_connection_failure(
-        { branch_code => 'CPL', register_id => 1, category => 'drawer', qz_version => '2.2.1' } );
-
-    is( $plugin->_get_connection_failures->{CPL}{registers}{1}{categories}{drawer}{qz_version},
-        '2.2.1', 'stored with the failure' );
+    my %at = ( branch => 'CPL', register_id => 1, pc_id => 'a3f2a3f2a3f2a3f2' );
+    $plugin->_record_till_report( { %at, hostname => 'PC1', printers => ['Fax'] } );
+    ok( $plugin->_get_till_records->{CPL}{1}{pc1} );
+    $plugin->_set_pc_printer_override( 'pc1', 1, 'Fax' );
+    $plugin->_forget_pc( 'CPL', 1, 'pc1' );
+    is_deeply( $plugin->_get_till_records, {} );
+    is_deeply( $plugin->_get_pc_printer_overrides, {} );
 };

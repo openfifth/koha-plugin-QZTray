@@ -189,17 +189,28 @@ sub logError {
     };
 }
 
+# Which branch and register a report belongs to. The register's own branch wins,
+# so that the settings page finds the record under it.
+sub _till_location {
+    my ($register_id) = @_;
+
+    my $userenv = C4::Context->userenv;
+    $register_id ||= $userenv ? $userenv->{'register_id'} : '';
+    $register_id = '' unless ( $register_id // '' ) =~ /^\d+$/;
+
+    my $register = $register_id ? Koha::Cash::Registers->find($register_id) : undef;
+    my $branch   = $register ? $register->branch : $userenv ? $userenv->{'branch'} : undef;
+
+    return ( $branch || 'unknown', $register_id || 'none' );
+}
+
 sub logPrinter {
     my $c = shift->openapi->valid_input or return;
 
     try {
         my $plugin = Koha::Plugin::Com::OpenFifth::QZTray->new();
 
-        # Check if discovery mode or debug mode is enabled
-        my $discovery_mode = $plugin->retrieve_data('discovery_mode') || 0;
-        my $debug_mode = $plugin->retrieve_data('debug_mode') || 0;
-        unless ($discovery_mode || $debug_mode) {
-            # Neither discovery nor debug mode is enabled, silently succeed without logging
+        unless ( $plugin->_collect_enabled ) {
             return $c->render(
                 json => {
                     status => 'ignored'
@@ -210,10 +221,7 @@ sub logPrinter {
 
         my $body = $c->validation->param('body');
 
-        # Extract printer discovery details
-        my $printers     = $body->{printers} || [];
-        my $register_id  = $body->{register_id} || '';
-        my $page_url     = $body->{page_url} || 'unknown_url';
+        my $printers = $body->{printers} || [];
 
         # Validate that printers is an array
         unless (ref($printers) eq 'ARRAY') {
@@ -226,43 +234,15 @@ sub logPrinter {
             );
         }
 
-        # Get branch and register information from session
-        my $userenv = C4::Context->userenv;
-        my $branch_code = $userenv ? $userenv->{'branch'} : 'unknown';
-        my $session_register_id = $userenv ? ($userenv->{'register_id'} || '') : '';
+        my ( $branch, $register_id ) = _till_location( $body->{register_id} );
 
-        # Use session register_id if not provided in request
-        $register_id = $session_register_id if !$register_id;
-
-        # Get register and branch names for display
-        my $register_name = '';
-        my $branch_name = '';
-
-        if ($register_id) {
-            my $register = Koha::Cash::Registers->find($register_id);
-            if ($register) {
-                $register_name = $register->name;
-                my $library = $register->library;
-                $branch_name = $library ? $library->branchname : $branch_code;
-            }
-        }
-
-        # If no register but we have branch code, get branch name
-        if (!$branch_name && $branch_code) {
-            my $library = Koha::Libraries->find($branch_code);
-            $branch_name = $library ? $library->branchname : $branch_code;
-        }
-
-        # Store printer discovery data
-        $plugin->_log_printer_discovery({
-            branch_code => $branch_code,
-            branch_name => $branch_name,
+        $plugin->_record_till_report({
+            branch      => $branch,
             register_id => $register_id,
-            register_name => $register_name,
-            printers => $printers,
-            page_url => $page_url,
-            qz_version => $body->{qz_version},
-            hostname => $body->{hostname},
+            pc_id       => $body->{pc_id},
+            hostname    => $body->{hostname},
+            qz_version  => $body->{qz_version},
+            printers    => $printers,
         });
 
         return $c->render(
@@ -298,9 +278,7 @@ sub logConnection {
         # Only capture diagnostics when discovery or debug mode is enabled.
         # This lets an admin turn fleet-wide connection logging on centrally
         # in plugin config without touching each till.
-        my $discovery_mode = $plugin->retrieve_data('discovery_mode') || 0;
-        my $debug_mode = $plugin->retrieve_data('debug_mode') || 0;
-        unless ($discovery_mode || $debug_mode) {
+        unless ( $plugin->_collect_enabled ) {
             return $c->render(
                 json => {
                     status => 'ignored'
@@ -320,42 +298,16 @@ sub logConnection {
         my $secure_context = $body->{secure_context};
         my $printer        = $body->{printer} // '';
         my $user_agent     = $body->{user_agent} || 'unknown_user_agent';
-        my $register_id    = $body->{register_id} || '';
         my $page_url       = $body->{page_url} || 'unknown_url';
 
-        # Get branch and register information from session
-        my $userenv = C4::Context->userenv;
-        my $branch_code = $userenv ? $userenv->{'branch'} : 'unknown';
-        my $session_register_id = $userenv ? ($userenv->{'register_id'} || '') : '';
+        my ( $branch, $register_id ) = _till_location( $body->{register_id} );
 
-        # Use session register_id if not provided in request
-        $register_id = $session_register_id if !$register_id;
-
-        # Get register and branch names for display
-        my $register_name = '';
-        my $branch_name = '';
-
-        if ($register_id) {
-            my $register = Koha::Cash::Registers->find($register_id);
-            if ($register) {
-                $register_name = $register->name;
-                my $library = $register->library;
-                $branch_name = $library ? $library->branchname : $branch_code;
-            }
-        }
-
-        # If no register but we have branch code, get branch name
-        if (!$branch_name && $branch_code) {
-            my $library = Koha::Libraries->find($branch_code);
-            $branch_name = $library ? $library->branchname : $branch_code;
-        }
-
-        # Store diagnostic failure (connection or drawer category)
-        $plugin->_log_connection_failure({
-            branch_code    => $branch_code,
-            branch_name    => $branch_name,
+        $plugin->_record_till_failure({
+            branch         => $branch,
             register_id    => $register_id,
-            register_name  => $register_name,
+            pc_id          => $body->{pc_id},
+            hostname       => $body->{hostname},
+            qz_version     => $body->{qz_version},
             category       => $category,
             failure_type   => $failure_type,
             error_message  => $error_message,
@@ -365,7 +317,6 @@ sub logConnection {
             printer        => $printer,
             user_agent     => $user_agent,
             page_url       => $page_url,
-            qz_version     => $body->{qz_version},
         });
 
         return $c->render(
@@ -419,11 +370,15 @@ sub setPcPrinter {
             );
         }
 
-        unless (length $plugin->_sanitize_hostname($hostname)) {
+        my ($branch) = _till_location($register_id);
+        my $key = Koha::Plugin::Com::OpenFifth::QZTray::Tills::key_for(
+            $plugin->_get_till_records, $branch, $register_id, $hostname, $body->{pc_id} );
+
+        if ( $key eq 'unidentified' ) {
             return $c->render(
                 json => {
-                    error => 'Invalid or missing hostname',
-                    error_code => 'INVALID_HOSTNAME'
+                    error => 'A hostname or PC ID is required',
+                    error_code => 'INVALID_PC'
                 },
                 status => 400
             );
@@ -439,7 +394,7 @@ sub setPcPrinter {
             );
         }
 
-        my $saved = $plugin->_set_pc_printer_override($hostname, $register_id, $printer);
+        my $saved = $plugin->_set_pc_printer_override($key, $register_id, $printer);
 
         unless (defined $saved) {
             return $c->render(
@@ -454,7 +409,7 @@ sub setPcPrinter {
         return $c->render(
             json => {
                 status      => 'saved',
-                hostname    => $plugin->_sanitize_hostname($hostname),
+                hostname    => $key,
                 register_id => $register_id,
                 printer     => $saved
             },

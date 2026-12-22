@@ -91,4 +91,13 @@ subtest 'apply_changes only applies what the admin changed' => sub {
     is_deeply( $o, { till1 => { 2 => 'New' } } );
 };
 
+subtest 'key_for finds the named row for a browser ID' => sub {
+    my ( $r, $o ) = ( {}, {} );
+    f( 'record_report', $r, $o, { %at, hostname => 'till1', printers => [], now => $now } );
+    is( f( 'key_for', $r, 'CPL', 1, '',      $id ),                'till1' );
+    is( f( 'key_for', $r, 'CPL', 1, 'PC 9',  $id ),                'pc9' );
+    is( f( 'key_for', $r, 'CPL', 2, '',      $id ),                "browser-$id" );
+    is( f( 'key_for', $r, 'CPL', 2, '',      '<x>' ),              'unidentified' );
+};
+
 done_testing;
