@@ -273,6 +273,14 @@
                 "type": "string",
                 "description": "Register ID from session"
               },
+              "qz_version": {
+                "type": "string",
+                "description": "Version of the connected QZ Tray"
+              },
+              "hostname": {
+                "type": "string",
+                "description": "Hostname of the PC, where QZ Tray can report it"
+              },
               "page_url": {
                 "type": "string",
                 "description": "URL where printers were discovered"
@@ -391,6 +399,10 @@
               "register_id": {
                 "type": "string",
                 "description": "Register ID from session"
+              },
+              "qz_version": {
+                "type": "string",
+                "description": "Version of the connected QZ Tray"
               },
               "page_url": {
                 "type": "string",

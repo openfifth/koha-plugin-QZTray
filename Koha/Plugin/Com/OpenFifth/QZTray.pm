@@ -286,6 +286,7 @@ sub configure {
         my $connection_failures = $self->_get_connection_failures();
         my $debug_data = [];
         my $debug_has_failures = 0;
+        my $debug_old_qz = [];
         if ($debug_mode) {
             # Union of branch codes seen in either data source
             my %branch_codes =
@@ -323,7 +324,16 @@ sub configure {
                         supported_printers   => [],
                         unsupported_printers => [],
                         failure_categories   => [],
+                        qz_versions          => $self->_format_qz_versions( $disc_reg->{qz_versions} ),
                     };
+
+                    foreach my $qz ( grep { $_->{needs_update} } @{ $register_entry->{qz_versions} } ) {
+                        push @$debug_old_qz, {
+                            %$qz,
+                            branch_name   => $branch_entry->{branch_name},
+                            register_name => $register_entry->{register_name},
+                        };
+                    }
 
                     # Categorize discovered printers and format timestamps
                     foreach my $printer_name (sort keys %$printers) {
@@ -357,6 +367,7 @@ sub configure {
                             printer => $cat->{printer} || '',
                             user_agent => $cat->{user_agent} || '',
                             page_url => $cat->{page_url} || '',
+                            qz_version => $cat->{qz_version} || '',
                             first_seen_formatted => $cat->{first_seen} ? scalar(localtime($cat->{first_seen})) : '',
                             last_seen_formatted => $cat->{last_seen} ? scalar(localtime($cat->{last_seen})) : '',
                         };
@@ -389,6 +400,7 @@ sub configure {
             pc_overrides => $pc_overrides,
             debug_data => $debug_data,
             debug_has_failures => $debug_has_failures,
+            debug_old_qz => $debug_old_qz,
             printer_discovery_data => $discovery,
             openssl_available => $openssl_available,
             dependency_warning => $openssl_available ? 0 : 1,
@@ -1278,6 +1290,15 @@ sub _log_printer_discovery {
         }
     }
 
+    my $qz_version = $self->_sanitize_qz_version( $discovery_data->{qz_version} );
+    if ($qz_version) {
+        # Several PCs share a register, so keep every version seen
+        my $seen = $register_data->{qz_versions}->{$qz_version} ||= { first_seen => $current_time };
+        $seen->{last_seen} = $current_time;
+        my $hostname = $self->_sanitize_hostname( $discovery_data->{hostname} );
+        $seen->{hostnames}->{$hostname} = $current_time if length $hostname;
+    }
+
     # Store updated discovery data
     $self->store_data({
         printer_discovery => JSON::encode_json($printer_discovery)
@@ -1441,6 +1462,7 @@ sub _log_connection_failure {
     $cat->{printer}        = $failure_data->{printer};
     $cat->{user_agent}     = $failure_data->{user_agent};
     $cat->{page_url}       = $failure_data->{page_url};
+    $cat->{qz_version}     = $self->_sanitize_qz_version( $failure_data->{qz_version} );
 
     # Store updated diagnostic data
     $self->store_data({
@@ -1475,6 +1497,47 @@ sub _sanitize_hostname {
     $hostname = substr($hostname, 0, 255) if length($hostname) > 255;
 
     return $hostname;
+}
+
+=head3 _sanitize_qz_version
+
+Return a QZ Tray version string such as C<2.2.4> or C<2.2.4-SNAPSHOT>, or ''
+if the input doesn't look like one.
+
+=cut
+
+sub _sanitize_qz_version {
+    my ($self, $version) = @_;
+
+    return '' unless defined $version && length($version) <= 32;
+    return $version =~ /\A(\d+(?:\.\d+){1,3}(?:[-+][0-9A-Za-z.]+)?)\z/ ? $1 : '';
+}
+
+=head3 _format_qz_versions
+
+Turn the stored C<qz_versions> hash of one register into a sorted, display-ready
+list. Versions older than 2.2.2 are flagged with C<needs_update>.
+
+=cut
+
+sub _format_qz_versions {
+    my ($self, $versions) = @_;
+
+    return [] unless ref $versions eq 'HASH';
+
+    my @list;
+    foreach my $version ( sort keys %$versions ) {
+        my ( $major, $minor, $patch ) = map { $_ // 0 } $version =~ /\A(\d+)\.(\d+)(?:\.(\d+))?/;
+        my $seen = $versions->{$version};
+        push @list, {
+            version             => $version,
+            needs_update        => ( $major <=> 2 || $minor <=> 2 || $patch <=> 2 ) < 0 ? 1 : 0,
+            hostnames           => [ sort keys %{ $seen->{hostnames} || {} } ],
+            last_seen_formatted => scalar( localtime( $seen->{last_seen} ) ),
+        };
+    }
+
+    return \@list;
 }
 
 =head3 _get_pc_printer_overrides

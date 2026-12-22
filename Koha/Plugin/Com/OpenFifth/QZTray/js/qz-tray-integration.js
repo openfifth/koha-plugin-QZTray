@@ -196,8 +196,14 @@
                     console.log('QZ Tray: Discovered printers:', printers);
                 }
 
-                // Send discovered printers to server for logging
-                self._logDiscoveredPrinters(printers);
+                // Send discovered printers to server for logging, with the
+                // QZ Tray version and, where it can say, which PC this is.
+                return Promise.all([
+                    self.availability.getQZVersion(),
+                    self.drawer._getHostname()
+                ]).then(function(info) {
+                    self._logDiscoveredPrinters(printers, info[0], info[1]);
+                });
                 // Leave the socket open for drawer operations.
             }).catch(function(error) {
                 if (window.qzConfig.debugMode) {
@@ -209,7 +215,7 @@
         /**
          * Log discovered printers to server (internal method)
          */
-        _logDiscoveredPrinters: function(printers) {
+        _logDiscoveredPrinters: function(printers, qzVersion, hostname) {
             if ((!window.qzConfig.discoveryMode && !window.qzConfig.debugMode) || !printers || printers.length === 0) {
                 return;
             }
@@ -226,6 +232,8 @@
                 credentials: 'same-origin',
                 body: JSON.stringify({
                     printers: printers,
+                    qz_version: qzVersion || undefined,
+                    hostname: hostname || undefined,
                     register_id: registerid || '',
                     page_url: window.location.pathname || 'unknown'
                 })

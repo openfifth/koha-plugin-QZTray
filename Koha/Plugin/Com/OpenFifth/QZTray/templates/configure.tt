@@ -339,6 +339,18 @@
                             </button>
                         </div>
 
+                        [% IF debug_old_qz.size > 0 %]
+                        <div class="alert alert-warning">
+                            <strong>QZ Tray needs updating (older than 2.2.2):</strong>
+                            <ul class="mb-0">
+                                [% FOREACH qz IN debug_old_qz %]
+                                <li>[% qz.branch_name | html %], [% qz.register_name || 'no register selected' | html %]:
+                                    version [% qz.version | html %], last seen [% qz.last_seen_formatted | html %]</li>
+                                [% END %]
+                            </ul>
+                        </div>
+                        [% END %]
+
                         [% IF !debug_has_failures %]
                         <div class="alert alert-success">
                             <i class="fa fa-check-circle"></i> No failures recorded. Tills are reaching QZ Tray successfully.
@@ -368,6 +380,24 @@
                                             [% END %]
                                         </div>
                                         <div class="card-body">
+                                            [% IF register.qz_versions.size > 0 %]
+                                            <div class="mb-2">
+                                                <strong>QZ Tray versions seen:</strong>
+                                                <ul class="list-unstyled mb-1">
+                                                    [% FOREACH qz IN register.qz_versions %]
+                                                    <li>
+                                                        [% qz.version | html %]
+                                                        [% IF qz.needs_update %]<span class="badge bg-warning text-dark">Update needed</span>[% END %]
+                                                        <div class="text-muted small ms-3">
+                                                            <div>Last seen: [% qz.last_seen_formatted | html %]</div>
+                                                            [% IF qz.hostnames.size > 0 %]<div>PCs: [% qz.hostnames.join(', ') | html %]</div>[% END %]
+                                                        </div>
+                                                    </li>
+                                                    [% END %]
+                                                </ul>
+                                            </div>
+                                            [% END %]
+
                                             <h6>Printers Discovered ([% register.printer_count %]):</h6>
 
                                             [% IF register.supported_printers.size > 0 %]
@@ -430,6 +460,9 @@
                                                         [% cat.error_message | html %]
                                                         [% IF cat.error_name %]<span class="text-muted">([% cat.error_name | html %])</span>[% END %]
                                                     </div>
+                                                    [% END %]
+                                                    [% IF cat.qz_version %]
+                                                    <div class="text-muted small">QZ Tray: [% cat.qz_version | html %]</div>
                                                     [% END %]
                                                     [% IF cat.printer %]
                                                     <div class="text-muted small">Printer: [% cat.printer | html %]</div>

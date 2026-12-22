@@ -252,6 +252,11 @@
                     if (window.qzConfig.debugMode) {
                         console.log('QZ Tray: Could not determine PC hostname:', err);
                     }
+                    self.availability.logDiagnostic({
+                        category: 'hostname',
+                        failureType: 'error',
+                        error: err
+                    });
                     return '';
                 });
         },

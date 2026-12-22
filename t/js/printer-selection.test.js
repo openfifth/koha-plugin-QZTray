@@ -324,3 +324,79 @@ for (const [name, config, printers, expected] of scenarios) {
         });
     }
 }
+
+/* QZ Tray version in diagnostics */
+
+const bodies = (win, suffix) => win.fetchCalls.filter((c) => c.url.endsWith(suffix)).map((c) => c.body);
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+function diagnosticsSetup(extra) {
+    const s = setup(Object.assign({ config: { debugMode: true } }, extra));
+    s.win.console = { log() {}, warn() {}, error() {} };
+    s.win.navigator = { userAgent: 'test' };
+    s.win.location = { pathname: '/pos/pay.pl' };
+    s.win.qz.websocket = { isActive: () => true };
+    return s;
+}
+
+test('getQZVersion: reports the connected version, or nothing', async () => {
+    const { win, availability } = diagnosticsSetup();
+    win.state.version = '2.2.1';
+    assert.equal(await availability.getQZVersion(), '2.2.1');
+    win.qz.api.getVersion = async () => { throw new Error('nope'); };
+    assert.equal(await availability.getQZVersion(), '');
+    win.qz.websocket.isActive = () => false;
+    win.qz.api.getVersion = async () => '2.2.4';
+    assert.equal(await availability.getQZVersion(), '', 'not connected');
+});
+
+test('getQZVersion: gives up if QZ never answers', { timeout: 5000 }, async () => {
+    const { win, availability } = diagnosticsSetup();
+    win.qz.api.getVersion = () => new Promise(() => {});
+    assert.equal(await availability.getQZVersion(), '');
+});
+
+test('failure diagnostics include the QZ Tray version when connected', async () => {
+    const { win, availability } = diagnosticsSetup();
+    win.state.version = '2.2.1';
+    availability.logDiagnostic({ category: 'drawer', error: new Error('x') });
+    await settle();
+    assert.equal(bodies(win, '/log-connection')[0].qz_version, '2.2.1');
+
+    win.qz.websocket.isActive = () => false;
+    availability.logDiagnostic({ category: 'connection', error: new Error('x') });
+    await settle();
+    assert.equal('qz_version' in bodies(win, '/log-connection')[1], false);
+});
+
+test('a hostname lookup that fails is recorded', async () => {
+    const { win, drawer } = diagnosticsSetup({ hostname: null });
+    assert.equal(await drawer._getHostname(), '');
+    await settle();
+    const sent = bodies(win, '/log-connection');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].category, 'hostname');
+});
+
+function loadIntegration(win, availability, drawer, config) {
+    for (const name of ['QZTransactionLock', 'QZAuth', 'QZPageDetector', 'QZButtonManager', 'QZPosToolbar']) {
+        win[name] = function() {};
+    }
+    win.document = { readyState: 'loading', addEventListener() {}, getElementById: () => null, querySelector: () => null };
+    vm.runInContext(fs.readFileSync(path.join(JS_DIR, 'qz-tray-integration.js'), 'utf8'), win);
+    Object.assign(win.QZTrayIntegration, { availability, drawer, config, auth: { setupSecurity() {} } });
+    return win.QZTrayIntegration;
+}
+
+for (const [version, hostname] of [['2.2.4', 'pc1'], ['2.2.1', undefined]]) {
+    test(`printer discovery reports QZ ${version} ${hostname ? 'with' : 'without'} a hostname`, async () => {
+        const { win, availability, drawer, config } = diagnosticsSetup({ printers: ['Fax'] });
+        win.state.version = version;
+        loadIntegration(win, availability, drawer, config).discoverPrinters();
+        await settle();
+        const sent = bodies(win, '/log-printer')[0];
+        assert.equal(sent.qz_version, version);
+        assert.equal(sent.hostname, hostname);
+        assert.equal(JSON.stringify(sent.printers), '["Fax"]');
+    });
+}

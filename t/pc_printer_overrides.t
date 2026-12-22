@@ -1,5 +1,5 @@
 use Modern::Perl;
-use Test::More tests => 6;
+use Test::More tests => 9;
 use Test::MockModule;
 use JSON::MaybeXS qw(decode_json encode_json);
 use Path::Tiny qw(path);
@@ -155,4 +155,46 @@ subtest 'corrupt stored data is tolerated' => sub {
         ['pc2'],
         'malformed per-PC entries are skipped in the list'
     );
+};
+
+subtest '_sanitize_qz_version' => sub {
+    plan tests => 6;
+
+    is( $plugin->_sanitize_qz_version('2.2.4'),          '2.2.4',          'release' );
+    is( $plugin->_sanitize_qz_version('2.2.4-SNAPSHOT'), '2.2.4-SNAPSHOT', 'suffix kept' );
+    is( $plugin->_sanitize_qz_version(undef),            '',               'undef' );
+    is( $plugin->_sanitize_qz_version('<script>'),       '',               'junk' );
+    is( $plugin->_sanitize_qz_version("2.2.4\n<b>"),     '',               'trailing junk' );
+    is( $plugin->_sanitize_qz_version( '2.' . '1' x 40 ), '',              'over-long' );
+};
+
+subtest 'QZ versions seen per register' => sub {
+    plan tests => 6;
+    reset_store();
+
+    my %seen = ( branch_code => 'CPL', register_id => 1, printers => ['Fax'] );
+    $plugin->_log_printer_discovery( { %seen, qz_version => '2.2.4', hostname => 'PC1' } );
+    $plugin->_log_printer_discovery( { %seen, qz_version => '2.2.1' } );
+    $plugin->_log_printer_discovery( {%seen} );
+
+    my $register = $plugin->_get_printer_discovery->{CPL}{registers}{1};
+    my $list     = $plugin->_format_qz_versions( $register->{qz_versions} );
+
+    is_deeply( [ map { $_->{version} } @$list ],      [ '2.2.1', '2.2.4' ], 'every version is kept' );
+    is_deeply( [ map { $_->{needs_update} } @$list ], [ 1,       0 ],       'old versions are flagged' );
+    is_deeply( $list->[0]{hostnames}, [],      'no hostname from an old version' );
+    is_deeply( $list->[1]{hostnames}, ['pc1'], 'hostname kept, normalised' );
+    ok( $list->[0]{last_seen_formatted}, 'last seen is shown' );
+    is_deeply( $plugin->_format_qz_versions(undef), [], 'no data gives an empty list' );
+};
+
+subtest 'QZ version on failure diagnostics' => sub {
+    plan tests => 1;
+    reset_store();
+
+    $plugin->_log_connection_failure(
+        { branch_code => 'CPL', register_id => 1, category => 'drawer', qz_version => '2.2.1' } );
+
+    is( $plugin->_get_connection_failures->{CPL}{registers}{1}{categories}{drawer}{qz_version},
+        '2.2.1', 'stored with the failure' );
 };

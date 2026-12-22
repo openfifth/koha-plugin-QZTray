@@ -23,6 +23,8 @@
     // failure disabling the drawer until the page is reloaded.
     var UNAVAILABLE_COOLDOWN_MS = 30000;
 
+    var VERSION_TIMEOUT_MS = 2000;
+
     function QZAvailability(config, auth) {
         this.config = config;
         this.auth = auth;
@@ -228,22 +230,28 @@
                     payload.secure_context = window.isSecureContext;
                 }
 
-                fetch(this.config.getApiUrl('/log-connection'), {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json'
-                    },
-                    credentials: 'same-origin',
-                    body: JSON.stringify(payload)
-                }).then(function(response) {
-                    if (window.qzConfig.debugMode && response.ok) {
-                        console.log('QZ Tray: Diagnostic failure logged (' + payload.category + ')');
+                var url = this.config.getApiUrl('/log-connection');
+                this.getQZVersion().then(function(version) {
+                    if (version) {
+                        payload.qz_version = version;
                     }
-                }).catch(function(logError) {
-                    if (window.qzConfig.debugMode) {
-                        console.log('QZ Tray: Failed to log diagnostic failure:', logError);
-                    }
+                    return fetch(url, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json'
+                        },
+                        credentials: 'same-origin',
+                        body: JSON.stringify(payload)
+                    }).then(function(response) {
+                        if (window.qzConfig.debugMode && response.ok) {
+                            console.log('QZ Tray: Diagnostic failure logged (' + payload.category + ')');
+                        }
+                    }).catch(function(logError) {
+                        if (window.qzConfig.debugMode) {
+                            console.log('QZ Tray: Failed to log diagnostic failure:', logError);
+                        }
+                    });
                 });
             } catch (e) {
                 // Diagnostics must never interfere with normal operation
@@ -251,6 +259,26 @@
                     console.log('QZ Tray: Error while logging diagnostic failure:', e);
                 }
             }
+        },
+
+        /**
+         * Version of the connected QZ Tray, or '' when not connected or it
+         * doesn't answer. Never rejects. Needs no signing or trust prompt.
+         */
+        getQZVersion: function() {
+            if (!(qz.websocket && qz.websocket.isActive && qz.websocket.isActive())) {
+                return Promise.resolve('');
+            }
+            return new Promise(function(resolve) {
+                var timer = setTimeout(function() { resolve(''); }, VERSION_TIMEOUT_MS);
+                var done = function(version) {
+                    clearTimeout(timer);
+                    resolve(version ? String(version) : '');
+                };
+                Promise.resolve()
+                    .then(function() { return qz.api.getVersion(); })
+                    .then(done, function() { done(''); });
+            });
         },
 
         /**

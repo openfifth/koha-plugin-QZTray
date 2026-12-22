@@ -261,6 +261,8 @@ sub logPrinter {
             register_name => $register_name,
             printers => $printers,
             page_url => $page_url,
+            qz_version => $body->{qz_version},
+            hostname => $body->{hostname},
         });
 
         return $c->render(
@@ -363,6 +365,7 @@ sub logConnection {
             printer        => $printer,
             user_agent     => $user_agent,
             page_url       => $page_url,
+            qz_version     => $body->{qz_version},
         });
 
         return $c->render(
