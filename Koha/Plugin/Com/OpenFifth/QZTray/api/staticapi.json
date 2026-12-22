@@ -103,6 +103,32 @@
       }
     }
   },
+  "/js/qz-config-page.js": {
+    "get": {
+      "x-mojo-to": "Static#get",
+      "tags": ["pluginStatic", "qztray"],
+      "parameters": [
+        {
+          "name": "v",
+          "in": "query",
+          "required": false,
+          "description": "Version parameter for cache-busting",
+          "type": "string"
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "QZ Tray configuration module",
+          "schema": {
+            "type": "file"
+          }
+        },
+        "404": {
+          "description": "File not found"
+        }
+      }
+    }
+  },
   "/js/qz-identity.js": {
     "get": {
       "x-mojo-to": "Static#get",

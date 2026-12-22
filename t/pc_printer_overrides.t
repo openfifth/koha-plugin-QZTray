@@ -1,6 +1,7 @@
 use Modern::Perl;
-use Test::More tests => 8;
+use Test::More tests => 9;
 use Test::MockModule;
+use Test::MockObject;
 use JSON::MaybeXS qw(decode_json encode_json);
 use Path::Tiny qw(path);
 
@@ -103,28 +104,12 @@ subtest 'overrides never touch the register-wide mapping' => sub {
     ok( !( grep { $_ eq 'register_printer_mappings' } @stored_keys ), 'register_printer_mappings was never written' );
 };
 
-subtest '_clear_pc_printer_override and _get_pc_printer_override_list' => sub {
-    plan tests => 11;
+subtest '_clear_pc_printer_override' => sub {
+    plan tests => 9;
     reset_store();
     $plugin->_set_pc_printer_override( 'pc2', 1, 'Printer B' );
     $plugin->_set_pc_printer_override( 'pc1', 2, 'Printer A2' );
     $plugin->_set_pc_printer_override( 'pc1', 1, 'Printer A1' );
-
-    is_deeply(
-        $plugin->_get_pc_printer_override_list,
-        [
-            { hostname => 'pc1', register_id => 1, register_name => 'Front desk',  printer => 'Printer A1' },
-            { hostname => 'pc1', register_id => 2, register_name => 'Back office', printer => 'Printer A2' },
-            { hostname => 'pc2', register_id => 1, register_name => 'Front desk',  printer => 'Printer B' },
-        ],
-        'list is flat and sorted by hostname then register'
-    );
-
-    # An override for a register that has since been removed is still listed
-    delete $registers{2};
-    is( ( grep { $_->{register_id} == 2 } @{ $plugin->_get_pc_printer_override_list } )[0]{register_name},
-        '(register removed)', 'overrides for removed registers are still listed so they can be cleared' );
-    $registers{2} = Test::FakeRegister->new( name => 'Back office' );
 
     ok( $plugin->_clear_pc_printer_override( 'PC1', 2 ), 'clearing matches the hostname case-insensitively' );
     is_deeply( decode_json( $data{pc_printer_overrides} )->{pc1}, { 1 => 'Printer A1' }, 'only that register was removed from the PC' );
@@ -141,7 +126,7 @@ subtest '_clear_pc_printer_override and _get_pc_printer_override_list' => sub {
 };
 
 subtest 'corrupt stored data is tolerated' => sub {
-    plan tests => 3;
+    plan tests => 2;
     reset_store();
     $data{pc_printer_overrides} = 'not json';
     is_deeply( $plugin->_get_pc_printer_overrides, {}, 'invalid JSON gives an empty hash' );
@@ -149,12 +134,6 @@ subtest 'corrupt stored data is tolerated' => sub {
     $data{pc_printer_overrides} = '["a"]';
     is_deeply( $plugin->_get_pc_printer_overrides, {}, 'non-object JSON gives an empty hash' );
 
-    $data{pc_printer_overrides} = encode_json( { pc1 => 'oops', pc2 => { 1 => 'Printer' } } );
-    is_deeply(
-        [ map { $_->{hostname} } @{ $plugin->_get_pc_printer_override_list } ],
-        ['pc2'],
-        'malformed per-PC entries are skipped in the list'
-    );
 };
 
 subtest 'collect setting migrates from the old switches' => sub {
@@ -175,4 +154,35 @@ subtest 'reports and forgetting are stored' => sub {
     $plugin->_forget_pc( 'CPL', 1, 'pc1' );
     is_deeply( $plugin->_get_till_records, {} );
     is_deeply( $plugin->_get_pc_printer_overrides, {} );
+};
+
+subtest 'settings page values keep their names when nothing is stored yet' => sub {
+    plan tests => 3;
+    reset_store();
+
+    my %params;
+    my $template = Test::MockObject->new;
+    $template->mock( param  => sub { shift; %params = @_ } );
+    $template->mock( output => sub { '' } );
+
+    # Koha's retrieve_data returns an empty list, not undef, for a missing key
+    $plugin_mock->mock( retrieve_data           => sub { exists $data{ $_[1] } ? $data{ $_[1] } : () } );
+    $plugin_mock->mock( retrieve_encrypted_data => sub { return } );
+    $plugin_mock->mock( get_template            => sub { $template } );
+    $plugin_mock->mock( output_html             => sub { } );
+    $plugin_mock->mock( _get_till_view          => sub { ['view'] } );
+
+    $plugin->_output_configure( 1, {} );
+
+    is_deeply(
+        [ sort keys %params ],
+        [   sort qw(errors certificate_file private_key_file certificate_upload_date private_key_upload_date
+                certificate_expiry_date certificate_expires_soon certificate_expired tills collect debug_mode
+                auto_submit_after_drawer auto_remember_pc_printer availability_timeout_ms plugin_version
+                openssl_available dependency_warning dependency_message)
+        ],
+        'every value has its own name'
+    );
+    is_deeply( $params{tills}, ['view'], 'tills' );
+    is( $params{certificate_expired}, undef, 'unset value stays undef' );
 };

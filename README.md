@@ -6,11 +6,11 @@ A Koha plugin that integrates QZ Tray printing functionality for automatic cash 
 
 - **Cash Drawer Integration**: Automatically open cash drawers during payment transactions
 - **Quick Drawer Access**: One-click button on POS page to open cash drawer without processing a transaction
-- **Register-Specific Printer Configuration**: Map specific printers to individual cash registers
+- **Printers per PC and per register**: Choose a printer for each PC, with an optional default for each register
+- **Till overview**: One list of every PC on every register, showing status, printers, QZ Tray version and problems
 - **Multi-Library Support**: Configure printers across multiple library branches
 - **Secure Certificate Management**: Encrypted storage of QZ Tray security certificates
 - **Smart Printer Selection**: Uses form-selected register or falls back to system default
-- **Visual Configuration Interface**: Library-grouped register display with current session highlighting
 
 ## Requirements
 
@@ -56,7 +56,7 @@ sudo apt install libcrypt-openssl-x509-perl
 4. **Configure the plugin**:
    - Click "Configure" next to the QZ Tray Integration plugin
    - Upload your QZ Tray security certificate and private key files
-   - Configure printer mappings for your cash registers
+   - Turn on "Collect till information", then choose printers on the Tills tab
 
 ## Configuration
 
@@ -68,14 +68,22 @@ QZ Tray requires security certificates for secure communication:
 2. Upload the certificate file (`.crt` or `.pem`)
 3. Upload the private key file (`.key` or `.pem`)
 
-### 2. Printer Configuration
+### 2. Tills and printers
 
-Configure printers for each cash register:
+With **Collect till information** on (Settings tab), each PC reports to the
+**Tills** tab as staff use payment pages. There is one row per library,
+register and PC, showing its status, QZ Tray version and when it was last seen.
 
-1. **By Library**: Registers are grouped by library branch for easy organization
-2. **Current Session Indicator**: Your active register is highlighted in green
-3. **Printer Selection**: Choose specific printers or use system default
-4. **Refresh Printer List**: Detect available printers on the network
+- **Printer for this PC** lists the supported printers found on that PC.
+  "Automatic" uses the register default, or picks one as before.
+- **Default for this register** applies to PCs without their own choice.
+- **Details** shows printers and recent failures, and can forget the PC.
+- **Status**: "Can't connect", "Update QZ Tray" (older than 2.2.2),
+  "Drawer error" (in the last 7 days) or "Connected".
+
+A PC is named by the hostname QZ Tray reports (2.2.2 or later). Otherwise it
+shows as "Unnamed", identified by an ID kept in the browser. PCs not seen for
+30 days drop off the list; printer choices are kept.
 
 ### 3. Permissions
 
@@ -166,7 +174,9 @@ Koha/Plugin/Com/OpenFifth/QZTray/
 ├── templates/
 │   └── configure.tt             # Configuration template
 ├── js/
+│   ├── qz-identity.js          # Identifies the PC
 │   ├── qz-config.js            # Configuration management
+│   ├── qz-config-page.js       # Behaviour of the settings page
 │   ├── qz-drawer.js            # Cash drawer operations
 │   ├── qz-messaging.js         # User messaging
 │   ├── qz-auth.js              # Authentication handling
@@ -177,6 +187,7 @@ Koha/Plugin/Com/OpenFifth/QZTray/
 ├── api/
 │   ├── openapi.json            # API specification
 │   └── staticapi.json          # Static route specification
+├── Tills.pm                    # Per-PC records, status and the settings list
 └── Controllers/
     └── Auth.pm                 # Authentication controller
 ```

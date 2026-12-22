@@ -23,7 +23,8 @@ use base qw(Koha::Plugins::Base);
 
 use C4::Context;
 use CGI;
-use Koha::DateUtils qw( dt_from_string );
+use DateTime;
+use Koha::DateUtils qw(dt_from_string output_pref);
 use JSON qw( decode_json );
 use Koha::Encryption;
 use Koha::Exceptions;
@@ -175,227 +176,16 @@ sub configure {
     # Migrate any existing plain text data to encrypted storage
     $self->migrate_to_encrypted_storage();
 
-    # Handle removal of a per-PC printer override (value: "<register_id>|<hostname>")
-    if ( my $clear_override = $cgi->param('clear_pc_override') ) {
-        my ( $override_register, $override_host ) = split /\|/, $clear_override, 2;
-        $self->_clear_pc_printer_override( $override_host, $override_register );
-        print $cgi->redirect("/cgi-bin/koha/plugins/run.pl?class=" . ref($self) . "&method=configure");
+    # "Forget this PC" (value: "<branch>|<register_id>|<pc_key>")
+    if ( my $forget = $cgi->param('forget_pc') ) {
+        my ( $branch, $register_id, $key ) = split /\|/, $forget, 3;
+        $self->_forget_pc( $branch, $register_id, $key ) if defined $key;
+        print $cgi->redirect( "/cgi-bin/koha/plugins/run.pl?class=" . ref($self) . "&method=configure" );
         return;
     }
 
     unless ( $cgi->param('save') || $cgi->param('upload_certificates') || $cgi->param('save_printer_config') ) {
-        my $template =
-          $self->get_template( { file => 'templates/configure.tt' } );
-
-        # Check if files exist (without decrypting for display)
-        my $cert_exists = $self->retrieve_data('certificate_file') || $self->retrieve_encrypted_data('certificate_file');
-        my $key_exists = $self->retrieve_data('private_key_file') || $self->retrieve_encrypted_data('private_key_file');
-
-        # Get register mappings
-        my $register_mappings = $self->retrieve_data('register_printer_mappings') || '{}';
-        my $mappings_data = {};
-        eval { $mappings_data = decode_json($register_mappings); };
-
-        # Get available cash registers grouped by library
-        my $current_library_id = C4::Context->userenv->{'branch'};
-        my $current_register_id = C4::Context->userenv->{'register_id'} || '';
-
-        # Get all registers for libraries the user has access to
-        my $registers = Koha::Cash::Registers->search(
-            { archived => 0 },
-            {
-                order_by => [ { '-asc' => 'branch' }, { '-asc' => 'name' } ],
-                prefetch => 'branch'
-            }
-        );
-
-        # Get printer discovery data (always loaded for printer settings)
-        my $discovery = {};
-
-        # Group registers by library and add supported printer data
-        my %registers_by_library;
-        while (my $register = $registers->next) {
-            my $library = $register->library;
-            my $branch_code = $library->branchcode;
-            my $register_id = $register->id;
-
-            # Get discovered printers for this branch+register combination
-            my $register_discovery =
-                $discovery->{$branch_code}->{registers}->{$register_id} || {};
-            my @all_printer_names = keys %{$register_discovery->{printers} || {}};
-
-            # Filter to only supported printers
-            my @supported_printers;
-            foreach my $printer (@all_printer_names) {
-                if ($self->_is_supported_printer($printer)) {
-                    push @supported_printers, $printer;
-                }
-            }
-
-            push @{$registers_by_library{$library->branchcode}}, {
-                id => $register->id,
-                name => $register->name,
-                description => $register->description,
-                is_current => ($register->id eq $current_register_id),
-                library => $library,
-                supported_printers => \@supported_printers,
-                has_unsupported => (scalar(@all_printer_names) > scalar(@supported_printers)),
-            };
-        }
-
-        # Get upload dates and certificate expiry information
-        my $cert_upload_date = $self->retrieve_data('certificate_upload_date');
-        my $key_upload_date = $self->retrieve_data('private_key_upload_date');
-        my $cert_expiry_date = $self->retrieve_data('certificate_expiry_date');
-        my $cert_expires_soon = $self->retrieve_data('certificate_expires_soon');
-        my $cert_expired = $self->retrieve_data('certificate_expired');
-
-        # If we have a certificate but no expiry info, try to parse it now
-        if ($cert_exists && !$cert_expiry_date && $openssl_available) {
-            $self->_update_certificate_expiry_info();
-            # Reload the data after potential update
-            $cert_expiry_date = $self->retrieve_data('certificate_expiry_date');
-            $cert_expires_soon = $self->retrieve_data('certificate_expires_soon');
-            $cert_expired = $self->retrieve_data('certificate_expired');
-        }
-
-        # Get debug mode, discovery mode, and auto-submit settings
-        my $debug_mode = $self->retrieve_data('debug_mode') || 0;
-        my $discovery_mode = $self->retrieve_data('discovery_mode') || 0;
-        my $auto_submit_after_drawer = $self->retrieve_data('auto_submit_after_drawer') || 0;
-        my $availability_timeout_ms = $self->_availability_timeout_ms;
-        my $auto_remember_pc_printer = $self->retrieve_data('auto_remember_pc_printer') || 0;
-        my $pc_overrides = $self->_get_pc_printer_override_list();
-
-        # Prepare unified debug display (shown in debug mode). Printer discovery
-        # and QZ Tray connection/drawer diagnostics share the same branch ->
-        # register grouping, so they are merged into a single structure: each
-        # register carries its discovered printers *and* any recorded failures.
-        my $connection_failures = {};
-        my $debug_data = [];
-        my $debug_has_failures = 0;
-        my $debug_old_qz = [];
-        if ($debug_mode) {
-            # Union of branch codes seen in either data source
-            my %branch_codes =
-                map { $_ => 1 } ( keys %$discovery, keys %$connection_failures );
-
-            foreach my $branch_code (sort keys %branch_codes) {
-                my $disc_branch = $discovery->{$branch_code}           || {};
-                my $fail_branch = $connection_failures->{$branch_code} || {};
-
-                my $branch_entry = {
-                    branch_code => $branch_code,
-                    branch_name => $disc_branch->{branch_name}
-                        || $fail_branch->{branch_name}
-                        || $branch_code,
-                    registers => [],
-                };
-
-                # Union of register ids seen in either data source
-                my %register_ids = map { $_ => 1 } (
-                    keys %{ $disc_branch->{registers} || {} },
-                    keys %{ $fail_branch->{registers} || {} },
-                );
-
-                foreach my $register_id (sort keys %register_ids) {
-                    my $disc_reg = $disc_branch->{registers}->{$register_id} || {};
-                    my $fail_reg = $fail_branch->{registers}->{$register_id} || {};
-                    my $printers = $disc_reg->{printers} || {};
-
-                    my $register_entry = {
-                        register_id => $register_id,
-                        register_name => $disc_reg->{register_name}
-                            || $fail_reg->{register_name}
-                            || '',
-                        printer_count        => scalar(keys %$printers),
-                        supported_printers   => [],
-                        unsupported_printers => [],
-                        failure_categories   => [],
-                        qz_versions          => $self->_format_qz_versions( $disc_reg->{qz_versions} ),
-                    };
-
-                    foreach my $qz ( grep { $_->{needs_update} } @{ $register_entry->{qz_versions} } ) {
-                        push @$debug_old_qz, {
-                            %$qz,
-                            branch_name   => $branch_entry->{branch_name},
-                            register_name => $register_entry->{register_name},
-                        };
-                    }
-
-                    # Categorize discovered printers and format timestamps
-                    foreach my $printer_name (sort keys %$printers) {
-                        my $printer_info = $printers->{$printer_name};
-                        my $printer_display = {
-                            name => $printer_name,
-                            first_seen_formatted => scalar(localtime($printer_info->{first_seen})),
-                            last_seen_formatted => scalar(localtime($printer_info->{last_seen}))
-                        };
-
-                        if ($self->_is_supported_printer($printer_name)) {
-                            push @{$register_entry->{supported_printers}}, $printer_display;
-                        } else {
-                            push @{$register_entry->{unsupported_printers}}, $printer_display;
-                        }
-                    }
-
-                    # Attach diagnostic failure categories for this register
-                    my $categories = $fail_reg->{categories} || {};
-                    foreach my $category_name (sort keys %$categories) {
-                        my $cat = $categories->{$category_name};
-                        $debug_has_failures = 1;
-                        push @{$register_entry->{failure_categories}}, {
-                            category => $category_name,
-                            count => $cat->{count} || 0,
-                            failure_type => $cat->{failure_type} || '',
-                            error_message => $cat->{error_message} || '',
-                            error_name => $cat->{error_name} || '',
-                            timeout_ms => $cat->{timeout_ms},
-                            secure_context => $cat->{secure_context},
-                            printer => $cat->{printer} || '',
-                            user_agent => $cat->{user_agent} || '',
-                            page_url => $cat->{page_url} || '',
-                            qz_version => $cat->{qz_version} || '',
-                            first_seen_formatted => $cat->{first_seen} ? scalar(localtime($cat->{first_seen})) : '',
-                            last_seen_formatted => $cat->{last_seen} ? scalar(localtime($cat->{last_seen})) : '',
-                        };
-                    }
-
-                    push @{$branch_entry->{registers}}, $register_entry;
-                }
-
-                push @$debug_data, $branch_entry;
-            }
-        }
-
-        $template->param(
-            certificate_file  => $cert_exists ? 'ENCRYPTED' : '',
-            private_key_file  => $key_exists ? 'ENCRYPTED' : '',
-            certificate_upload_date => $cert_upload_date,
-            private_key_upload_date => $key_upload_date,
-            certificate_expiry_date => $cert_expiry_date,
-            certificate_expires_soon => $cert_expires_soon,
-            certificate_expired => $cert_expired,
-            register_mappings => $mappings_data,
-            registers_by_library => \%registers_by_library,
-            current_library_id => $current_library_id,
-            current_register_id => $current_register_id,
-            debug_mode => $debug_mode,
-            discovery_mode => $discovery_mode,
-            auto_submit_after_drawer => $auto_submit_after_drawer,
-            availability_timeout_ms => $availability_timeout_ms,
-            auto_remember_pc_printer => $auto_remember_pc_printer,
-            pc_overrides => $pc_overrides,
-            debug_data => $debug_data,
-            debug_has_failures => $debug_has_failures,
-            debug_old_qz => $debug_old_qz,
-            printer_discovery_data => $discovery,
-            openssl_available => $openssl_available,
-            dependency_warning => $openssl_available ? 0 : 1,
-            dependency_message => $openssl_available ? '' : $dependency_check->{message},
-        );
-
-        $self->output_html( $template->output() );
+        $self->_output_configure($openssl_available, $dependency_check);
     }
     else {
         my @errors;
@@ -486,33 +276,11 @@ sub configure {
 
         # Handle register-specific printer mappings (for printer config save or full save)
         if (!$is_certificate_upload) {
-            my $register_mappings = $self->retrieve_data('register_printer_mappings') || '{}';
-            my $mappings_data = {};
-            eval { $mappings_data = decode_json($register_mappings); };
-
-            # Process register mappings from form (all registers allowed)
-            my @register_ids = $cgi->multi_param('register_id');
-            my @register_printers = $cgi->multi_param('register_printer');
-
-            for my $i (0..$#register_ids) {
-                my $register_id = $register_ids[$i] || '';
-                my $register_printer = $self->_sanitize_printer_name($register_printers[$i] || '');
-
-                # Validate register_id is numeric
-                if ($register_id =~ /^\d+$/) {
-                    if ($register_printer) {
-                        $mappings_data->{$register_id} = $register_printer;
-                    } else {
-                        delete $mappings_data->{$register_id};
-                    }
-                }
-            }
-
-            # Handle debug mode, discovery mode, and auto-submit settings
-            my $debug_mode = $cgi->param('debug_mode') ? 1 : 0;
-            my $discovery_mode = $cgi->param('discovery_mode') ? 1 : 0;
-            my $auto_submit_after_drawer = $cgi->param('auto_submit_after_drawer') ? 1 : 0;
-            my $auto_remember_pc_printer = $cgi->param('auto_remember_pc_printer') ? 1 : 0;
+            my %params = map { $_ => scalar $cgi->param($_) }
+                grep { /\A(?:orig\|)?(?:default|pc)\|/ } $cgi->multi_param;
+            my $mappings  = $self->_get_register_printer_mappings;
+            my $overrides = $self->_get_pc_printer_overrides;
+            my $changed   = Koha::Plugin::Com::OpenFifth::QZTray::Tills::apply_changes( \%params, $mappings, $overrides );
 
             # Availability probe timeout (ms) — clamp to sane range, default on invalid
             my $availability_timeout_ms = $cgi->param('availability_timeout_ms');
@@ -525,21 +293,23 @@ sub configure {
                 $availability_timeout_ms = AVAILABILITY_TIMEOUT_DEFAULT;
             }
 
-            $self->store_data(
-                {
-                    register_printer_mappings => JSON::encode_json($mappings_data),
-                    debug_mode => $debug_mode,
-                    discovery_mode => $discovery_mode,
-                    auto_submit_after_drawer => $auto_submit_after_drawer,
-                    auto_remember_pc_printer => $auto_remember_pc_printer,
-                    availability_timeout_ms => $availability_timeout_ms,
-                }
+            my %store = (
+                debug_mode               => $cgi->param('debug_mode')               ? 1 : 0,
+                collect_till_information => $cgi->param('collect_till_information') ? 1 : 0,
+                auto_submit_after_drawer => $cgi->param('auto_submit_after_drawer') ? 1 : 0,
+                auto_remember_pc_printer => $cgi->param('auto_remember_pc_printer') ? 1 : 0,
+                availability_timeout_ms  => $availability_timeout_ms,
             );
+            # Leave stored printers alone unless the admin changed one
+            if ($changed) {
+                $store{register_printer_mappings} = JSON::encode_json($mappings);
+                $store{pc_printer_overrides}      = JSON::encode_json($overrides);
+            }
+            $self->store_data( \%store );
 
-            # Log register printer configuration changes
-            $self->_log_event('info', 'Register printer mapping updated', {
-                action => 'register_printer_config_change',
-                total_mappings => scalar(keys %$mappings_data)
+            $self->_log_event('info', 'Printer configuration saved', {
+                action  => 'register_printer_config_change',
+                changed => $changed,
             });
         }
 
@@ -565,10 +335,7 @@ sub configure {
         }
 
         if (@errors) {
-            my $template =
-              $self->get_template( { file => 'templates/configure.tt' } );
-            $template->param( errors => \@errors );
-            $self->output_html( $template->output() );
+            $self->_output_configure($openssl_available, $dependency_check, \@errors);
         }
         else {
             if ($is_certificate_upload) {
@@ -581,7 +348,7 @@ sub configure {
                 $self->_log_event('info', 'Printer configuration updated successfully', {
                     action => 'printer_configuration_complete'
                 });
-                $self->go_home();
+                print $cgi->redirect("/cgi-bin/koha/plugins/run.pl?class=" . ref($self) . "&method=configure");
             } else {
                 $self->_log_event('info', 'Plugin configuration updated successfully', {
                     action => 'configuration_complete'
@@ -590,6 +357,90 @@ sub configure {
             }
         }
     }
+}
+
+sub _get_register_printer_mappings {
+    my ($self) = @_;
+
+    my $mappings = {};
+    eval { $mappings = decode_json( $self->retrieve_data('register_printer_mappings') || '{}' ); };
+
+    return ref($mappings) eq 'HASH' ? $mappings : {};
+}
+
+sub _output_configure {
+    my ( $self, $openssl_available, $dependency_check, $errors ) = @_;
+
+    my $template = $self->get_template( { file => 'templates/configure.tt' } );
+
+    my $cert_exists = scalar( $self->retrieve_data('certificate_file') || $self->retrieve_encrypted_data('certificate_file') );
+
+    # If we have a certificate but no expiry info, try to parse it now
+    if ( $cert_exists && !$self->retrieve_data('certificate_expiry_date') && $openssl_available ) {
+        $self->_update_certificate_expiry_info();
+    }
+
+    $template->param(
+        errors                   => $errors,
+        certificate_file         => $cert_exists,
+        private_key_file         => scalar( $self->retrieve_data('private_key_file') || $self->retrieve_encrypted_data('private_key_file') ),
+        certificate_upload_date  => scalar $self->retrieve_data('certificate_upload_date'),
+        private_key_upload_date  => scalar $self->retrieve_data('private_key_upload_date'),
+        certificate_expiry_date  => scalar $self->retrieve_data('certificate_expiry_date'),
+        certificate_expires_soon => scalar $self->retrieve_data('certificate_expires_soon'),
+        certificate_expired      => scalar $self->retrieve_data('certificate_expired'),
+        tills                    => $self->_get_till_view,
+        collect                  => $self->_collect_enabled,
+        debug_mode               => scalar $self->retrieve_data('debug_mode') || 0,
+        auto_submit_after_drawer => scalar $self->retrieve_data('auto_submit_after_drawer') || 0,
+        auto_remember_pc_printer => scalar $self->retrieve_data('auto_remember_pc_printer') || 0,
+        availability_timeout_ms  => $self->_availability_timeout_ms,
+        plugin_version           => $VERSION,
+        openssl_available        => $openssl_available,
+        dependency_warning       => $openssl_available ? 0 : 1,
+        dependency_message       => $openssl_available ? '' : $dependency_check->{message},
+    );
+
+    return $self->output_html( $template->output() );
+}
+
+sub _get_till_view {
+    my ($self) = @_;
+
+    my @registers;
+    my $registers = Koha::Cash::Registers->search( { archived => 0 } );
+    while ( my $register = $registers->next ) {
+        push @registers, {
+            id          => $register->id,
+            name        => $register->name,
+            branch_code => $register->branch,
+            branch_name => $register->library->branchname,
+        };
+    }
+
+    my $view = Koha::Plugin::Com::OpenFifth::QZTray::Tills::build_view(
+        registers    => \@registers,
+        records      => $self->_get_till_records,
+        overrides    => $self->_get_pc_printer_overrides,
+        mappings     => $self->_get_register_printer_mappings,
+        is_supported => sub { $self->_is_supported_printer( $_[0] ) },
+        now          => time,
+    );
+
+    my $format = sub {
+        my ($epoch) = @_;
+        return '' unless $epoch;
+        return output_pref( { dt => DateTime->from_epoch( epoch => $epoch, time_zone => C4::Context->tz ) } );
+    };
+    foreach my $pc ( map { @{ $_->{pcs} } } map { @{ $_->{registers} } } @$view ) {
+        $pc->{last_seen_formatted} = $format->( $pc->{last_seen} );
+        $_->{last_seen_formatted}  = $format->( $_->{last_seen} ) for @{ $pc->{supported} }, @{ $pc->{unsupported} };
+        foreach my $failure ( @{ $pc->{failures} } ) {
+            $failure->{"${_}_formatted"} = $format->( $failure->{$_} ) for qw(first_seen last_seen);
+        }
+    }
+
+    return $view;
 }
 
 sub intranet_js {
@@ -1472,35 +1323,6 @@ sub _get_pc_printer_overrides {
     eval { $overrides = decode_json($json); };
 
     return ref($overrides) eq 'HASH' ? $overrides : {};
-}
-
-=head3 _get_pc_printer_override_list
-
-Flat, display-ready list of overrides (hostname, register, printer), sorted by
-hostname then register. Registers that no longer exist are still listed so the
-admin can remove them.
-
-=cut
-
-sub _get_pc_printer_override_list {
-    my ($self) = @_;
-
-    my $overrides = $self->_get_pc_printer_overrides();
-    my @list;
-    foreach my $hostname ( sort keys %$overrides ) {
-        next unless ref $overrides->{$hostname} eq 'HASH';
-        foreach my $register_id ( sort { $a <=> $b } grep { /^\d+$/ } keys %{ $overrides->{$hostname} } ) {
-            my $register = Koha::Cash::Registers->find($register_id);
-            push @list, {
-                hostname      => $hostname,
-                register_id   => $register_id,
-                register_name => $register ? $register->name : '(register removed)',
-                printer       => $overrides->{$hostname}->{$register_id},
-            };
-        }
-    }
-
-    return \@list;
 }
 
 =head3 _set_pc_printer_override

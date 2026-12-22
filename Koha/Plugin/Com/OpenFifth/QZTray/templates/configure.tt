@@ -26,7 +26,7 @@
             <a href="/cgi-bin/koha/plugins/plugins-home.pl">Plugins</a>
         [% END %]
         [% WRAPPER breadcrumb_item %]
-            <a href="/cgi-bin/koha/plugins/run.pl?class=[% CLASS | uri %]&method=report">QZ Tray Integration</a>
+            <a href="/cgi-bin/koha/plugins/run.pl?class=[% CLASS | uri %]&method=configure">QZ Tray Integration</a>
         [% END %]
         [% WRAPPER breadcrumb_item bc_active= 1 %]
             <span>Configuration</span>
@@ -34,28 +34,57 @@
     [% END #/ WRAPPER breadcrumbs %]
 [% END #/ WRAPPER sub-header.inc %]
 
-<div id="main container-fluid">
+[%# Status of a till, as shown in the list %]
+[% SET status_label = {
+    cannot_connect => "Can't connect",
+    update_qz      => 'Update QZ Tray',
+    drawer_error   => 'Drawer error',
+    connected      => 'Connected',
+    not_seen       => 'Not seen yet'
+} %]
+
+<style>
+    .qz-tabs { border-bottom: 1px solid #ccc; margin: 1em 0; }
+    .qz-tab { background: none; border: 0; border-bottom: 3px solid transparent; padding: .5em 1.2em; font-size: 1.1em; }
+    .qz-tab-active { border-bottom-color: #408540; font-weight: bold; }
+    .qz-filter { display: flex; gap: 1.5em; align-items: center; flex-wrap: wrap; margin-bottom: 1em; }
+    .qz-register { margin: 0 0 1.5em; }
+    .qz-register h4 { display: flex; gap: 1.5em; align-items: center; flex-wrap: wrap; font-size: 1.05em; }
+    .qz-register h4 label { font-weight: normal; margin: 0; }
+    .qz-register table { width: 100%; table-layout: fixed; }
+    .qz-register select { max-width: 100%; }
+    .qz-status { display: inline-block; padding: 0 .6em; border-radius: 1em; white-space: nowrap; }
+    .qz-cannot_connect { background: #f8d7da; color: #842029; }
+    .qz-update_qz, .qz-drawer_error { background: #fff3cd; color: #664d03; }
+    .qz-connected { background: #d1e7dd; color: #0f5132; }
+    .qz-not_seen { background: #e9ecef; color: #41464b; }
+    .qz-this-pc { display: inline-block; margin-left: .5em; padding: 0 .5em; border: 1px solid #408540; border-radius: 1em; font-size: .85em; }
+    .qz-this-pc[hidden] { display: none; }
+    dialog.qz-details { width: min(40em, 95vw); max-height: 85vh; overflow: auto; border: 1px solid #999; border-radius: 6px; text-align: left; white-space: normal; }
+    dialog.qz-details::backdrop { background: rgba(0, 0, 0, .4); }
+</style>
+
+<div class="main container-fluid">
     <div class="row">
-        <div class="col-md-10 order-md-2 order-sm-1">
+        <div class="col-md-12">
             <main>
-                <h1>QZ Tray Integration Configuration</h1>
+                <h1>QZ Tray Integration</h1>
 
                 [% IF dependency_warning %]
                     <div class="alert alert-warning">
                         <h4>Optional Server Dependencies Missing</h4>
                         <p>[% dependency_message | html %]</p>
-                        <div class="alert alert-info" style="margin-top: 15px;">
-                            <strong>Plugin Status:</strong> This plugin is functional for basic cash drawer operations, but certificate management is disabled.
-                            For production use with secure certificate authentication, install the server dependencies above.
-                        </div>
+                        <p>Cash drawers still work, but certificate management is disabled.</p>
                     </div>
-                [% ELSIF encryption_error %]
+                [% END %]
+                [% IF encryption_error %]
                     <div class="alert alert-danger">
                         <h4>Encryption Configuration Required</h4>
                         <p>[% error_message | html %]</p>
                         <p>This plugin requires encryption to securely store certificates and private keys. Please contact your system administrator to configure encryption in Koha.</p>
                     </div>
-                [% ELSIF errors %]
+                [% ELSE %]
+                [% IF errors %]
                     <div class="alert alert-danger">
                         <h4>Configuration errors:</h4>
                         <ul>
@@ -65,22 +94,15 @@
                         </ul>
                     </div>
                 [% END %]
-                
-                <div class="alert alert-info">
-                    <h4>About QZ Tray Integration</h4>
-                    <p>This plugin integrates QZ Tray printing functionality into Koha for automatic cash drawer opening.</p>
-                    <p><strong>Development/Testing:</strong> The plugin works immediately without certificates - QZ Tray will prompt users to trust the connection.</p>
-                    <p><strong>Production Use:</strong> Upload your digital certificate and private key files for secure, automatic communication with QZ Tray without user prompts.</p>
-                </div>
-                
-                <form method="post" enctype="multipart/form-data">
+
+                <form method="post" enctype="multipart/form-data" id="qz-config">
                     [% INCLUDE 'csrf-token.inc' %]
-                    <input type="hidden" name="class" value="[% CLASS %]"/>
-                    <input type="hidden" name="method" value="[% METHOD %]"/>
+                    <input type="hidden" name="class" value="[% CLASS | html %]"/>
+                    <input type="hidden" name="method" value="[% METHOD | html %]"/>
                     <input type="hidden" name="save" value="1" />
 
                     <div id="toolbar" class="btn-toolbar sticky">
-                        <button type="submit" name="save_printer_config" class="btn btn-primary">
+                        <button type="submit" name="save_printer_config" value="1" class="btn btn-primary">
                             <i class="fa fa-save"></i> Save
                         </button>
                         <a class="btn btn-link" href="/cgi-bin/koha/plugins/plugins-home.pl">
@@ -88,41 +110,175 @@
                         </a>
                     </div>
 
+                    <div class="qz-tabs" role="tablist">
+                        <button type="button" class="qz-tab qz-tab-active" data-tab="tills" role="tab">Tills</button>
+                        <button type="button" class="qz-tab" data-tab="settings" role="tab">Settings</button>
+                    </div>
+
+                    <div data-panel="tills">
+                        [% IF !collect %]
+                            <div class="alert alert-info">
+                                Tills are not reporting. Turn on <a href="#settings">Collect till information</a>
+                                to see which PCs use each register, their printers and any problems.
+                            </div>
+                        [% END %]
+
+                        <div class="qz-filter">
+                            <label>Search: <input type="search" id="qz-search" autocomplete="off" /></label>
+                            <label><input type="checkbox" id="qz-problems" /> Only show problems</label>
+                        </div>
+
+                        [% IF !tills.size %]
+                            <div class="alert alert-info">No cash registers are configured for any library.</div>
+                        [% END %]
+
+                        [% n = 0 %]
+                        [% FOREACH branch IN tills %]
+                        <section data-branch-block>
+                            <h3>[% branch.name | html %]</h3>
+                            [% FOREACH register IN branch.registers %]
+                            <div class="qz-register" data-register-block>
+                                <h4>
+                                    <span>[% register.name | html %]</span>
+                                    [% IF register.id != 'none' %]
+                                    <label>Default for this register:
+                                        <select name="default|[% register.id | html %]">
+                                            <option value="">None</option>
+                                            [% FOREACH o IN register.default_options %]
+                                            <option value="[% o.name | html %]"[% IF o.name == register.default %] selected="selected"[% END %]>[% o.name | html %][% IF o.missing %] (not found on any PC)[% END %]</option>
+                                            [% END %]
+                                        </select>
+                                    </label>
+                                    <input type="hidden" name="orig|default|[% register.id | html %]" value="[% register.default | html %]" />
+                                    [% END %]
+                                </h4>
+
+                                <table class="table table-sm table-striped">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 22%">PC</th>
+                                            <th style="width: 15%">Status</th>
+                                            <th style="width: 33%">Printer for this PC</th>
+                                            <th style="width: 8%">QZ Tray</th>
+                                            <th style="width: 14%">Last seen</th>
+                                            <th style="width: 8%"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                    [% FOREACH pc IN register.pcs %]
+                                        [% n = n + 1 %]
+                                        [% search = [ branch.name, register.name, pc.label, pc.saved, register.default ] %]
+                                        [% FOREACH p IN pc.supported; search.push(p.name); END %]
+                                        <tr data-row data-problem="[% pc.problem %]" data-pc-ids="[% pc.pc_ids.join(' ') | html %]" data-search="[% search.join(' ') | html %]">
+                                            <td>[% pc.label | html %]<span class="qz-this-pc" hidden>This PC</span></td>
+                                            <td><span class="qz-status qz-[% pc.status | html %]">[% status_label.${pc.status} | html %]</span></td>
+                                            <td>
+                                                [% IF pc.key != 'unidentified' && register.id != 'none' %]
+                                                <select name="pc|[% register.id | html %]|[% pc.key | html %]">
+                                                    <option value="">Automatic</option>
+                                                    [% FOREACH o IN pc.options %]
+                                                    <option value="[% o.name | html %]"[% IF o.name == pc.saved %] selected="selected"[% END %]>[% o.name | html %][% IF o.missing %] (not found on this PC)[% END %]</option>
+                                                    [% END %]
+                                                </select>
+                                                <input type="hidden" name="orig|pc|[% register.id | html %]|[% pc.key | html %]" value="[% pc.saved | html %]" />
+                                                [% ELSE %]-[% END %]
+                                            </td>
+                                            <td>[% pc.qz_version || '-' | html %]</td>
+                                            <td>[% pc.last_seen_formatted || '-' | html %]</td>
+                                            <td>
+                                                <button type="button" class="btn btn-default btn-sm" data-details="qz-pc-[% n %]">Details</button>
+                                                <dialog class="qz-details" id="qz-pc-[% n %]">
+                                                    <h4>[% pc.label | html %] &mdash; [% branch.name | html %], [% register.name | html %]</h4>
+                                                    <p>
+                                                        QZ Tray: [% pc.qz_version || 'not known' | html %]<br />
+                                                        Hostname: [% pc.hostname || 'not known' | html %]<br />
+                                                        Browser ID: [% pc.pc_ids.join(', ') || 'none' | html %]
+                                                    </p>
+
+                                                    <h5>Supported printers</h5>
+                                                    [% IF pc.supported.size %]
+                                                    <ul>[% FOREACH p IN pc.supported %]<li>[% p.name | html %] <small class="text-muted">last seen [% p.last_seen_formatted | html %]</small></li>[% END %]</ul>
+                                                    [% ELSE %]<p>None reported.</p>[% END %]
+
+                                                    [% IF pc.unsupported.size %]
+                                                    <h5>Unsupported printers</h5>
+                                                    <ul>[% FOREACH p IN pc.unsupported %]<li>[% p.name | html %] <small class="text-muted">last seen [% p.last_seen_formatted | html %]</small></li>[% END %]</ul>
+                                                    <p class="text-muted">These won't open a drawer. Contact OpenFifth to add support for a model.</p>
+                                                    [% END %]
+
+                                                    <h5>Recent failures</h5>
+                                                    [% IF pc.failures.size %]
+                                                    [% FOREACH f IN pc.failures %]
+                                                    <p>
+                                                        <strong>[% f.category | html %]</strong> ([% f.failure_type | html %]), [% f.count | html %] time(s)<br />
+                                                        [% IF f.error_message %][% f.error_message | html %]<br />[% END %]
+                                                        [% IF f.printer %]Printer: [% f.printer | html %]<br />[% END %]
+                                                        [% IF f.timeout_ms %]Timed out after [% f.timeout_ms | html %] ms<br />[% END %]
+                                                        <small class="text-muted">
+                                                            First [% f.first_seen_formatted | html %], last [% f.last_seen_formatted | html %]<br />
+                                                            [% IF f.page_url %]Page: [% f.page_url | html %]<br />[% END %]
+                                                            [% IF f.user_agent %]Browser: [% f.user_agent | html %][% END %]
+                                                        </small>
+                                                    </p>
+                                                    [% END %]
+                                                    [% ELSE %]<p>None recorded.</p>[% END %]
+
+                                                    <button type="button" class="btn btn-default" data-close>Close</button>
+                                                    [% IF register.id != 'none' || pc.key != 'unidentified' %]
+                                                    <button type="submit" class="btn btn-warning" name="forget_pc" value="[% branch.code | html %]|[% register.id | html %]|[% pc.key | html %]"
+                                                            data-confirm="Forget this PC? Its history and saved printer on this register are removed.">Forget this PC</button>
+                                                    [% END %]
+                                                </dialog>
+                                            </td>
+                                        </tr>
+                                    [% END %]
+                                    [% IF !register.pcs.size %]
+                                        [% search = [ branch.name, register.name, register.default ] %]
+                                        <tr data-row data-problem="0" data-search="[% search.join(' ') | html %]">
+                                            <td colspan="6" class="text-muted">No PCs seen yet</td>
+                                        </tr>
+                                    [% END %]
+                                    </tbody>
+                                </table>
+                            </div>
+                            [% END %]
+                        </section>
+                        [% END %]
+                    </div>
+
+                    <div data-panel="settings" hidden>
                     <fieldset>
-                        <legend>General Settings</legend>
+                        <legend>Options</legend>
 
-                        <div style="margin-bottom: 15px;">
-                            <input type="checkbox" id="discovery_mode" name="discovery_mode" value="1" [% IF discovery_mode %]checked="checked"[% END %] />
-                            <label for="discovery_mode">Enable discovery mode</label>
-                            <div class="hint">When enabled, available printers will be automatically discovered and stored for each branch/register combination. This data is used to populate the printer selection dropdowns below. Discovery runs in the background when staff load payment pages.</div>
+                        <div class="mb-3">
+                            <input type="checkbox" id="collect_till_information" name="collect_till_information" value="1" [% IF collect %]checked="checked"[% END %] />
+                            <label for="collect_till_information">Collect till information</label>
+                            <div class="hint">Tills report their printers, QZ Tray version and any failures. This fills the Tills tab.</div>
                         </div>
-
-                        <div style="margin-bottom: 15px;">
-                            <input type="checkbox" id="debug_mode" name="debug_mode" value="1" [% IF debug_mode %]checked="checked"[% END %] />
-                            <label for="debug_mode">Enable debug mode</label>
-                            <div class="hint">When enabled, detailed diagnostic messages will be logged to the browser console and the full printer discovery data will be displayed at the bottom of this page. Debug mode also automatically enables discovery mode. Useful for troubleshooting printer selection and drawer operation issues.</div>
-                        </div>
-
-                        <div style="margin-bottom: 15px;">
-                            <input type="checkbox" id="auto_remember_pc_printer" name="auto_remember_pc_printer" value="1" [% IF auto_remember_pc_printer %]checked="checked"[% END %] />
-                            <label for="auto_remember_pc_printer">Automatically remember the printer for each PC</label>
-                            <div class="hint">When enabled, if a register has no printer configured and a PC has exactly one supported printer, that printer is remembered <strong>for that PC only</strong> (it never changes the register setting). When disabled (recommended), the printer is still used for the drawer but nothing is saved. Staff can also choose to remember a printer for their PC when prompted to pick one.</div>
-                        </div>
-
-                        <div style="margin-bottom: 15px;">
+                        <div class="mb-3">
                             <input type="checkbox" id="auto_submit_after_drawer" name="auto_submit_after_drawer" value="1" [% IF auto_submit_after_drawer %]checked="checked"[% END %] />
                             <label for="auto_submit_after_drawer">Auto-submit after drawer opens</label>
-                            <div class="hint">When enabled, transactions will automatically continue after the cash drawer opens. When disabled, staff must click the confirmation button again after the drawer opens.</div>
+                            <div class="hint">Otherwise staff click the confirmation button again after the drawer opens.</div>
                         </div>
-
-                        <div>
+                        <div class="mb-3">
+                            <input type="checkbox" id="auto_remember_pc_printer" name="auto_remember_pc_printer" value="1" [% IF auto_remember_pc_printer %]checked="checked"[% END %] />
+                            <label for="auto_remember_pc_printer">Automatically remember the printer for each PC</label>
+                            <div class="hint">Lets a till save a choice by itself when it has exactly one supported printer. Choices made on this page always apply.</div>
+                        </div>
+                        <div class="mb-3">
                             <label for="availability_timeout_ms">Connection timeout (ms)</label>
                             <input type="number" id="availability_timeout_ms" name="availability_timeout_ms"
                                    value="[% availability_timeout_ms | html %]" min="500" max="30000" step="100" />
-                            <div class="hint">How long to wait for QZ Tray to respond before showing the "No till connected" warning. The default (1500&nbsp;ms) keeps the warning fast. Increase it on sites where QZ Tray shows an "Allow" trust prompt on first connect &mdash; staff must click Allow before the connection completes, which can take longer than the default. Allowed range: 500&ndash;30000&nbsp;ms.</div>
+                            <div class="hint">How long to wait for QZ Tray before warning "No till connected" (500&ndash;30000, default 1500). Increase it where QZ Tray shows an "Allow" prompt on first connection.</div>
+                        </div>
+                        <div class="mb-3">
+                            <input type="checkbox" id="debug_mode" name="debug_mode" value="1" [% IF debug_mode %]checked="checked"[% END %] />
+                            <label for="debug_mode">Debug logging</label>
+                            <div class="hint">Writes detail to the browser console. For troubleshooting.</div>
                         </div>
                     </fieldset>
 
+                    <p class="hint">Without a certificate QZ Tray asks staff to allow each connection. Upload one for silent operation.</p>
                     <fieldset>
                         <legend>
                             Certificate Configuration
@@ -197,463 +353,15 @@
                         [% END %]
                     </fieldset>
 
-                    [% IF registers_by_library && registers_by_library.size > 0 %]
-                    <fieldset>
-                        <legend>Printer Settings</legend>
-                        <div class="form-text mb-3">
-                            Configure printers for each cash register. Printer lists are populated from discovery mode data for each branch/register combination.
-                            If no printer is specified, the system default printer will be used.
-                            [% IF !discovery_mode && !debug_mode %]
-                            <br><strong>Note:</strong> Enable Discovery Mode above to start collecting printer data for each register.
-                            [% END %]
-                        </div>
-
-                        [% FOREACH library_code IN registers_by_library.keys.sort %]
-                        [% library_registers = registers_by_library.$library_code %]
-                        [% first_register = library_registers.0 %]
-
-                        <fieldset class="border rounded p-3 mb-4">
-                            <legend class="fw-bold text-dark fs-6 px-2">
-                                [% first_register.library.branchname | html %]
-                                ([% library_code | html %])
-                                [% IF library_code == current_library_id %]
-                                    <span class="text-success fw-normal"> - Your Current Library</span>
-                                [% END %]
-                            </legend>
-
-                            <div class="list-group">
-                                [% FOREACH register IN library_registers %]
-                                <div class="mb-3[% IF register.is_current %] bg-light p-2 rounded border border-success[% END %]">
-                                    <label for="register_printer_[% register.id %]" class="form-label">
-                                        [% register.name | html %] ([% register.description | html %])
-                                        [% IF register.is_current %]
-                                            <span class="badge bg-success ms-2">Current Session Register</span>
-                                        [% END %]
-                                    </label>
-
-                                    <input type="hidden" name="register_id" value="[% register.id %]" />
-
-                                    [% IF register.supported_printers.size > 0 %]
-                                    <select name="register_printer" id="register_printer_[% register.id %]" class="form-select" data-branch="[% library_code | html %]" data-register="[% register.id %]">
-                                        [% saved_printer = register_mappings.${register.id}; saved_found = 0 %]
-                                        <option value="">Use system default printer</option>
-                                        [% FOREACH printer IN register.supported_printers %]
-                                            [% IF saved_printer == printer; saved_found = 1; END %]
-                                            [% selected = (saved_printer == printer) ? 'selected="selected"' : '' %]
-                                            <option value="[% printer | html %]" [% selected %]>[% printer | html %]</option>
-                                        [% END %]
-                                        [%# Keep a saved printer that is not in the discovered list, otherwise saving would silently reset it to the system default %]
-                                        [% IF saved_printer && !saved_found %]
-                                            <option value="[% saved_printer | html %]" selected="selected">[% saved_printer | html %] (not currently discovered)</option>
-                                        [% END %]
-                                    </select>
-                                    [% ELSE %]
-                                    <select name="register_printer_disabled" id="register_printer_[% register.id %]" class="form-select" disabled data-branch="[% library_code | html %]" data-register="[% register.id %]">
-                                        [% IF register_mappings.${register.id} %]
-                                            <option value="[% register_mappings.${register.id} | html %]" selected="selected">[% register_mappings.${register.id} | html %] (not in discovery data)</option>
-                                        [% ELSE %]
-                                            <option value="">No supported printers discovered</option>
-                                        [% END %]
-                                    </select>
-                                    [%# Hidden input preserves value for disabled selects to prevent array misalignment %]
-                                    <input type="hidden" name="register_printer" value="[% register_mappings.${register.id} | html %]" />
-                                    <div class="form-text text-danger">
-                                        <i class="fa fa-info-circle"></i>
-                                        [% IF register.has_unsupported %]
-                                        Printers were discovered but none are currently supported. Contact OpenFifth to add support for these models.
-                                        [% ELSE %]
-                                        No printers have been discovered for this register yet.
-                                        [% IF discovery_mode || debug_mode %]
-                                        Visit a payment page with this register selected to discover available printers.
-                                        [% ELSE %]
-                                        Enable Discovery Mode to start collecting printer data.
-                                        [% END %]
-                                        [% END %]
-                                    </div>
-                                    [% END %]
-                                </div>
-                                [% END %]
-                            </div>
-                        </fieldset>
-                        [% END %]
-                    </fieldset>
-                    [% ELSE %]
-                    <div class="alert alert-info">
-                        <h4>No Cash Registers Found</h4>
-                        <p>No cash registers are configured for any library. Please contact your system administrator to set up cash registers before configuring printers.</p>
                     </div>
-                    [% END %]
-
-                    <fieldset>
-                        <legend>PC-specific printers</legend>
-                        <div class="hint" style="margin-bottom: 10px;">
-                            Printers remembered for an individual PC (identified by the hostname QZ Tray reports).
-                            A PC-specific printer takes priority over the register setting above, but only on that PC.
-                            Remove an entry to make that PC use the register setting again.
-                        </div>
-                        [% IF pc_overrides.size > 0 %]
-                        <table class="table table-sm table-striped">
-                            <thead>
-                                <tr><th>PC hostname</th><th>Register</th><th>Printer</th><th></th></tr>
-                            </thead>
-                            <tbody>
-                                [% FOREACH o IN pc_overrides %]
-                                <tr>
-                                    <td>[% o.hostname | html %]</td>
-                                    <td>[% o.register_name | html %]</td>
-                                    <td>[% o.printer | html %]</td>
-                                    <td>
-                                        <button type="submit" name="clear_pc_override" value="[% o.register_id | html %]|[% o.hostname | html %]" class="btn btn-sm btn-warning">Remove</button>
-                                    </td>
-                                </tr>
-                                [% END %]
-                            </tbody>
-                        </table>
-                        [% ELSE %]
-                        <p class="text-muted">No PC-specific printers have been remembered.</p>
-                        [% END %]
-                    </fieldset>
-
-                    [% IF debug_mode %]
-                    <fieldset>
-                        <legend>Printer Discovery &amp; Diagnostics</legend>
-                        <div class="alert alert-info mb-3">
-                            <strong>Debug Mode Active:</strong> This shows all printers discovered on QZ Tray-enabled pages
-                            alongside any QZ Tray failures, grouped by branch and register. Data is collected automatically
-                            when pages load and is only visible when debug mode is enabled.
-                            <br><br>
-                            <em>Connection</em> failures mean a till could not reach QZ Tray at all &mdash; a cluster across
-                            sites at the same time (especially <em>timeout</em> failures) points to something blocking the
-                            local socket, such as a network filter or TLS-intercepting proxy, rather than a plugin fault.
-                            <em>Drawer</em> failures mean QZ Tray was reachable but the drawer command failed, e.g. no
-                            supported printer attached.
-                        </div>
-
-                        [% IF debug_data.size > 0 %]
-                        <div class="mb-3">
-                            <button type="submit" name="clear_printer_discovery" value="1" class="btn btn-warning">
-                                <i class="fa fa-trash"></i> Clear Discovery Data
-                            </button>
-                            <button type="submit" name="clear_connection_failures" value="1" class="btn btn-warning">
-                                <i class="fa fa-trash"></i> Clear Diagnostics
-                            </button>
-                        </div>
-
-                        [% IF debug_old_qz.size > 0 %]
-                        <div class="alert alert-warning">
-                            <strong>QZ Tray needs updating (older than 2.2.2):</strong>
-                            <ul class="mb-0">
-                                [% FOREACH qz IN debug_old_qz %]
-                                <li>[% qz.branch_name | html %], [% qz.register_name || 'no register selected' | html %]:
-                                    version [% qz.version | html %], last seen [% qz.last_seen_formatted | html %]</li>
-                                [% END %]
-                            </ul>
-                        </div>
-                        [% END %]
-
-                        [% IF !debug_has_failures %]
-                        <div class="alert alert-success">
-                            <i class="fa fa-check-circle"></i> No failures recorded. Tills are reaching QZ Tray successfully.
-                        </div>
-                        [% END %]
-
-                        [% FOREACH branch IN debug_data %]
-                        <fieldset class="border rounded p-3 mb-4">
-                            <legend class="fw-bold text-dark fs-5 px-2">
-                                [% branch.branch_name | html %]
-                                <small class="text-muted">([% branch.branch_code | html %])</small>
-                            </legend>
-
-                            <div class="row">
-                                [% FOREACH register IN branch.registers %]
-                                [% collapse_id = "unsupported-" _ branch.branch_code _ "-" _ loop.count %]
-                                <div class="col-md-6 mb-3">
-                                    <div class="card[% IF register.failure_categories.size > 0 %] border-danger[% END %]">
-                                        <div class="card-header bg-light">
-                                            [% IF register.register_name %]
-                                                <strong>Register: [% register.register_name | html %]</strong>
-                                                [% IF register.register_id %]
-                                                    <small class="text-muted">(ID: [% register.register_id | html %])</small>
-                                                [% END %]
-                                            [% ELSE %]
-                                                <strong>No register selected</strong>
-                                            [% END %]
-                                        </div>
-                                        <div class="card-body">
-                                            [% IF register.qz_versions.size > 0 %]
-                                            <div class="mb-2">
-                                                <strong>QZ Tray versions seen:</strong>
-                                                <ul class="list-unstyled mb-1">
-                                                    [% FOREACH qz IN register.qz_versions %]
-                                                    <li>
-                                                        [% qz.version | html %]
-                                                        [% IF qz.needs_update %]<span class="badge bg-warning text-dark">Update needed</span>[% END %]
-                                                        <div class="text-muted small ms-3">
-                                                            <div>Last seen: [% qz.last_seen_formatted | html %]</div>
-                                                            [% IF qz.hostnames.size > 0 %]<div>PCs: [% qz.hostnames.join(', ') | html %]</div>[% END %]
-                                                        </div>
-                                                    </li>
-                                                    [% END %]
-                                                </ul>
-                                            </div>
-                                            [% END %]
-
-                                            <h6>Printers Discovered ([% register.printer_count %]):</h6>
-
-                                            [% IF register.supported_printers.size > 0 %]
-                                            <div class="mb-2">
-                                                <strong class="text-success">Supported Printers:</strong>
-                                                <ul class="list-unstyled mb-1">
-                                                    [% FOREACH printer IN register.supported_printers %]
-                                                    <li class="text-success mb-1">
-                                                        <i class="fa fa-check-circle"></i> <strong>[% printer.name | html %]</strong>
-                                                        <div class="text-muted small ms-3">
-                                                            <div>First seen: [% printer.first_seen_formatted | html %]</div>
-                                                            <div>Last seen: [% printer.last_seen_formatted | html %]</div>
-                                                        </div>
-                                                    </li>
-                                                    [% END %]
-                                                </ul>
-                                            </div>
-                                            [% END %]
-
-                                            [% IF register.unsupported_printers.size > 0 %]
-                                            <div class="mb-2">
-                                                <button class="btn btn-link btn-sm p-0 text-danger text-decoration-none collapsed" type="button"
-                                                        data-bs-toggle="collapse" data-bs-target="#[% collapse_id %]"
-                                                        aria-expanded="false" aria-controls="[% collapse_id %]">
-                                                    <i class="fa fa-caret-right"></i>
-                                                    <strong>Unsupported Printers ([% register.unsupported_printers.size %])</strong>
-                                                </button>
-                                                <div class="collapse" id="[% collapse_id %]">
-                                                    <ul class="list-unstyled mb-1 mt-1">
-                                                        [% FOREACH printer IN register.unsupported_printers %]
-                                                        <li class="text-danger mb-1">
-                                                            <i class="fa fa-times-circle"></i> <strong>[% printer.name | html %]</strong>
-                                                            <div class="text-muted small ms-3">
-                                                                <div>First seen: [% printer.first_seen_formatted | html %]</div>
-                                                                <div>Last seen: [% printer.last_seen_formatted | html %]</div>
-                                                            </div>
-                                                        </li>
-                                                        [% END %]
-                                                    </ul>
-                                                    <div class="alert alert-warning mt-2 mb-2">
-                                                        <small><i class="fa fa-info-circle"></i> Unsupported printers will not have drawer opening functionality. Contact OpenFifth to add support for these models.</small>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            [% END %]
-
-                                            [% IF register.failure_categories.size > 0 %]
-                                            <div class="mt-3 pt-2 border-top">
-                                                <h6 class="text-danger">Diagnostics:</h6>
-                                                [% FOREACH cat IN register.failure_categories %]
-                                                <div class="mb-2 pb-2 border-bottom">
-                                                    <p class="mb-1">
-                                                        <span class="badge bg-secondary text-uppercase">[% cat.category | html %]</span>
-                                                        <span class="badge bg-danger">[% cat.failure_type | html %]</span>
-                                                        <strong>[% cat.count %]</strong> failure(s)
-                                                    </p>
-                                                    [% IF cat.error_message %]
-                                                    <div class="text-danger small mb-1">
-                                                        <i class="fa fa-exclamation-triangle"></i>
-                                                        [% cat.error_message | html %]
-                                                        [% IF cat.error_name %]<span class="text-muted">([% cat.error_name | html %])</span>[% END %]
-                                                    </div>
-                                                    [% END %]
-                                                    [% IF cat.qz_version %]
-                                                    <div class="text-muted small">QZ Tray: [% cat.qz_version | html %]</div>
-                                                    [% END %]
-                                                    [% IF cat.printer %]
-                                                    <div class="text-muted small">Printer: [% cat.printer | html %]</div>
-                                                    [% END %]
-                                                    [% IF cat.timeout_ms %]
-                                                    <div class="text-muted small">Timed out after [% cat.timeout_ms | html %]ms</div>
-                                                    [% END %]
-                                                    <div class="text-muted small">
-                                                        [% IF cat.page_url %]<div>Page: [% cat.page_url | html %]</div>[% END %]
-                                                        <div>First seen: [% cat.first_seen_formatted | html %]</div>
-                                                        <div>Last seen: [% cat.last_seen_formatted | html %]</div>
-                                                        [% IF cat.user_agent %]<div>Agent: [% cat.user_agent | html %]</div>[% END %]
-                                                    </div>
-                                                </div>
-                                                [% END %]
-                                            </div>
-                                            [% END %]
-                                        </div>
-                                    </div>
-                                </div>
-                                [% END %]
-                            </div>
-                        </fieldset>
-                        [% END %]
-                        [% ELSE %]
-                        <div class="alert alert-info">
-                            Printers and any QZ Tray failures will be automatically recorded when QZ Tray-enabled pages
-                            are loaded. Data will appear here showing which printers are available for each branch/register
-                            combination and whether any tills failed to reach QZ Tray.
-                        </div>
-                        [% END %]
-                    </fieldset>
-                    [% END %]
                 </form>
+                [% END %]
             </main>
-        </div>
-        <div class="col-md-2 order-sm-2 order-md-1">
-            <aside></aside>
         </div>
     </div>
 </div>
 
-<!-- QZ Tray JavaScript Libraries for printer detection -->
-<script type="text/javascript" src="[% static_base | html %]/js/rsvp-3.1.0.min.js"></script>
-<script type="text/javascript" src="[% static_base | html %]/js/qz-tray.js"></script>
-
-<script type="text/javascript">
-function documentReady(fn) {
-    if (document.readyState !== 'loading') {
-        fn();
-    } else {
-        document.addEventListener('DOMContentLoaded', fn);
-    }
-}
-
-documentReady(function() {
-    console.log('Configuration page ready');
-    console.log('qz available:', typeof qz !== 'undefined');
-    console.log('KEYUTIL available:', typeof KEYUTIL !== 'undefined');
-
-    // Set up printer refresh functionality
-    setupPrinterRefresh();
-
-    function setupPrinterRefresh() {
-        var refreshButton = document.getElementById('refresh_printers');
-        if (refreshButton) {
-            refreshButton.addEventListener('click', refreshPrinterList);
-        }
-
-        // Show initial status
-        var statusElement = document.getElementById('printer_status');
-        if (statusElement) {
-            statusElement.textContent = 'Click "Refresh Printer List" to detect printers';
-        }
-    }
-
-    function refreshPrinterList() {
-        var statusElement = document.getElementById('printer_status');
-        var refreshButton = document.getElementById('refresh_printers');
-
-        if (statusElement) {
-            statusElement.textContent = 'Connecting to QZ Tray...';
-            statusElement.className = statusElement.className.replace(' error', '');
-        }
-
-        if (refreshButton) {
-            refreshButton.disabled = true;
-        }
-
-        if (typeof qz === 'undefined') {
-            if (statusElement) {
-                statusElement.textContent = 'QZ Tray libraries not loaded. Please enable the plugin in the staff interface and try again.';
-                statusElement.className += ' error';
-            }
-            if (refreshButton) {
-                refreshButton.disabled = false;
-            }
-            return;
-        }
-
-        // Set up minimal QZ Tray configuration for printer detection
-        qz.security.setCertificatePromise(function(resolve, reject) {
-            resolve(''); // Empty certificate for printer detection
-        });
-
-        qz.security.setSignaturePromise(function(toSign) {
-            return function(resolve, reject) {
-                resolve(''); // Empty signature for printer detection
-            };
-        });
-
-        qz.websocket.connect().then(function() {
-            if (statusElement) {
-                statusElement.textContent = 'Connected to QZ Tray, fetching printers...';
-            }
-            return qz.printers.find();
-        }).then(function(printers) {
-            updatePrinterList(printers);
-            if (statusElement) {
-                statusElement.textContent = 'Found ' + printers.length + ' printer(s)';
-            }
-        }).catch(function(error) {
-            console.error('QZ Tray error:', error);
-            if (statusElement) {
-                statusElement.textContent = 'Error: ' + error.message;
-                statusElement.className += ' error';
-            }
-        }).finally(function() {
-            if (refreshButton) {
-                refreshButton.disabled = false;
-            }
-            if (typeof qz !== 'undefined' && qz.websocket) {
-                qz.websocket.disconnect();
-            }
-        });
-    }
-
-    function updatePrinterList(printers) {
-        // Update all register-specific printer selects
-        var registerSelects = document.querySelectorAll('.register_printer_select');
-        registerSelects.forEach(function(select) {
-            updateSinglePrinterSelect(select, printers);
-        });
-    }
-
-    function updateSinglePrinterSelect(select, printers) {
-        // Skip disabled (read-only) selects
-        if (select.disabled) {
-            return;
-        }
-
-        var currentValue = select.value;
-        var savedPrinter = select.dataset.savedPrinter || '';
-
-        // Clear existing options except the default
-        var options = select.querySelectorAll('option:not([value=""])');
-        options.forEach(function(option) {
-            option.remove();
-        });
-
-        // Track if we found the saved printer in the new list
-        var foundSavedPrinter = false;
-
-        // Add printers to the list
-        printers.forEach(function(printer) {
-            var option = document.createElement('option');
-            option.value = printer;
-            option.textContent = printer;
-
-            if (printer === currentValue) {
-                option.selected = true;
-            }
-
-            if (printer === savedPrinter) {
-                foundSavedPrinter = true;
-            }
-
-            select.appendChild(option);
-        });
-
-        // If saved printer wasn't in the list, preserve it with a warning
-        if (savedPrinter && !foundSavedPrinter) {
-            var option = document.createElement('option');
-            option.value = savedPrinter;
-            option.textContent = savedPrinter + ' (not currently available)';
-            option.selected = true;
-            option.className = 'text-info';
-            select.appendChild(option);
-        }
-    }
-});
-</script>
+<script type="text/javascript" src="[% static_base | html %]/js/qz-identity.js?v=[% plugin_version | uri %]"></script>
+<script type="text/javascript" src="[% static_base | html %]/js/qz-config-page.js?v=[% plugin_version | uri %]"></script>
 
 [% INCLUDE 'intranet-bottom.inc' %]
