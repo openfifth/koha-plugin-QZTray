@@ -100,4 +100,36 @@ subtest 'key_for finds the named row for a browser ID' => sub {
     is( f( 'key_for', $r, 'CPL', 2, '',      '<x>' ),              'unidentified' );
 };
 
+subtest 'repeats of the same news are not written again' => sub {
+    my ( $r, $o ) = ( {}, {} );
+    my %report = ( %at, hostname => 'till1', qz_version => '2.2.4', printers => [ 'A', 'B' ], now => $now );
+    ok( !f( 'nothing_new', $r, 'report', {%report} ), 'first report' );
+    f( 'record_report', $r, $o, {%report} );
+    ok( f( 'nothing_new', $r, 'report', { %report, now => $now + 60 } ), 'same again' );
+    ok( !f( 'nothing_new', $r, 'report', { %report, now => $now + 1000 } ),          'stale' );
+    ok( !f( 'nothing_new', $r, 'report', { %report, printers => ['A'] } ),           'printers changed' );
+    ok( !f( 'nothing_new', $r, 'report', { %report, qz_version => '2.2.5' } ),       'version changed' );
+    ok( !f( 'nothing_new', $r, 'report', { %report, pc_id => 'bbbbbbbbbbbbbbbb' } ), 'new browser' );
+
+    my %failure = ( %at, category => 'connection', error_message => 'x', now => $now + 10 );
+    ok( !f( 'nothing_new', $r, 'failure', {%failure} ), 'first failure' );
+    f( 'record_failure', $r, $o, {%failure} );
+    ok( f( 'nothing_new', $r, 'failure', { %failure, now => $now + 70 } ), 'same failure again' );
+    ok( !f( 'nothing_new', $r, 'failure', { %failure, category => 'drawer' } ), 'drawer failures always count' );
+    ok( !f( 'nothing_new', $r, 'report', { %report, now => $now + 20 } ), 'recovery is always written' );
+};
+
+subtest 'report values are bounded' => sub {
+    my ( $r, $o ) = ( {}, {} );
+    f( 'record_report', $r, $o, { %at, printers => [ map {"P$_"} 1 .. 500 ], now => $now } );
+    f( 'record_report', $r, $o, { %at, printers => [ 'x' x 1000 ], now => $now } );
+    f( 'record_failure', $r, $o, { %at, category => 'x' x 1000, error_message => 'y' x 10_000, user_agent => 'z' x 10_000, now => $now } );
+    my $pc = $r->{CPL}{1}{"browser-$id"};
+    ok( keys %{ $pc->{printers} } <= 101, 'printer count capped' );
+    ok( !( grep { length > 255 } keys %{ $pc->{printers} } ), 'name length capped' );
+    is_deeply( [ keys %{ $pc->{failures} } ], ['other'], 'unknown category' );
+    is( length $pc->{failures}{other}{error_message}, 500 );
+    is( length $pc->{failures}{other}{user_agent},    500 );
+};
+
 done_testing;

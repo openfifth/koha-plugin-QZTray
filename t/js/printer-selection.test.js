@@ -547,3 +547,15 @@ test('a PC with no printers still reports that it connected', async () => {
     await settle();
     assert.equal(JSON.stringify(bodies(win, '/log-printer')[0].printers), '[]');
 });
+
+test('blocked storage: the hostname QZ reports is still sent with a saved choice', async () => {
+    const { drawer, win } = setup({ printers: ['Bixolon SRP-350'], config: { autoRememberPcPrinter: 1 } });
+    win.localStorage = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } };
+    await drawer._getPrinter();
+    assert.equal(win.fetchCalls.at(-1).body.hostname, 'pc1');
+});
+
+test('settings page: browsers must not restore old dropdown values on reload', () => {
+    const template = fs.readFileSync(path.join(JS_DIR, '..', 'templates', 'configure.tt'), 'utf8');
+    assert.match(template, /<form[^>]*id="qz-config"[^>]*autocomplete="off"/);
+});

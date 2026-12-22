@@ -83,7 +83,12 @@ register and PC, showing its status, QZ Tray version and when it was last seen.
 
 A PC is named by the hostname QZ Tray reports (2.2.2 or later). Otherwise it
 shows as "Unnamed", identified by an ID kept in the browser. PCs not seen for
-30 days drop off the list; printer choices are kept.
+30 days drop off the list; printer choices are kept. Where browser storage is
+blocked and no hostname is available, PCs share an "Unidentified PC" row.
+Tills that have nothing new to say are recorded at most every 15 minutes.
+
+Upgrading from 1.4.0 or earlier discards the discovery and diagnostic history,
+which cannot be assigned to a PC. Saved printer settings are kept.
 
 ### 3. Permissions
 

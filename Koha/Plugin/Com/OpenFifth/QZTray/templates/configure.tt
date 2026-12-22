@@ -95,7 +95,7 @@
                     </div>
                 [% END %]
 
-                <form method="post" enctype="multipart/form-data" id="qz-config">
+                <form method="post" enctype="multipart/form-data" id="qz-config" autocomplete="off">
                     [% INCLUDE 'csrf-token.inc' %]
                     <input type="hidden" name="class" value="[% CLASS | html %]"/>
                     <input type="hidden" name="method" value="[% METHOD | html %]"/>

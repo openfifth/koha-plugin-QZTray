@@ -16,6 +16,16 @@ use Modern::Perl;
 use constant PRUNE_AFTER      => 30 * 86_400;
 use constant DRAWER_ERROR_FOR => 7 * 86_400;
 
+# Unchanged news is only written again after this long
+use constant REPEAT_AFTER => 15 * 60;
+
+# Bounds on what a till can make us keep
+use constant MAX_PRINTERS => 100;
+use constant MAX_NAME     => 255;
+use constant MAX_TEXT     => 500;
+
+my %CATEGORY = map { $_ => 1 } qw(connection drawer hostname);
+
 sub clean_pc_id {
     my ($id) = @_;
     return defined $id && $id =~ /\A([a-z0-9]{8,32})\z/ ? $1 : '';
@@ -52,11 +62,14 @@ sub record_report {
     my $version = clean_version( $report->{qz_version} );
     $pc->{qz_version} = $version if $version;
 
-    my $printers = ref $report->{printers} eq 'ARRAY' ? $report->{printers} : [];
-    foreach my $name ( grep { defined && !ref && length } @$printers ) {
+    foreach my $name ( _printer_names( $report->{printers} ) ) {
         $pc->{printers}{$name} ||= { first_seen => $now };
         $pc->{printers}{$name}{last_seen} = $now;
     }
+    # Keep the most recently seen if a PC has reported implausibly many
+    my @names = sort { $pc->{printers}{$b}{last_seen} <=> $pc->{printers}{$a}{last_seen} } keys %{ $pc->{printers} || {} };
+    delete @{ $pc->{printers} }{ splice @names, MAX_PRINTERS } if @names > MAX_PRINTERS;
+
     $pc->{last_printers_report} = $now;
     $pc->{last_connected}       = $now;
 
@@ -72,11 +85,11 @@ sub record_failure {
     my $version = clean_version( $failure->{qz_version} );
     $pc->{qz_version} = $version if $version;
 
-    my $category = $failure->{category} || 'connection';
+    my $category = _category($failure);
     my $entry    = $pc->{failures}{$category} ||= { count => 0, first_seen => $now };
     $entry->{count}++;
     $entry->{last_seen} = $now;
-    $entry->{$_} = $failure->{$_}
+    $entry->{$_} = _text( $failure->{$_} )
         for qw(failure_type error_message error_name timeout_ms printer user_agent page_url);
 
     return $key;
@@ -94,6 +107,65 @@ sub key_for {
     ($key) = grep { $pcs->{$_}{pc_ids}{$id} } sort keys %$pcs;
 
     return $key || "browser-$id";
+}
+
+sub _category {
+    my ($failure) = @_;
+    my $category = $failure->{category} || 'connection';
+    return $CATEGORY{$category} ? $category : 'other';
+}
+
+sub _text {
+    my ($value) = @_;
+    return defined $value ? substr( $value, 0, MAX_TEXT ) : undef;
+}
+
+sub _printer_names {
+    my ($printers) = @_;
+    return () unless ref $printers eq 'ARRAY';
+    my @names = map { substr( $_, 0, MAX_NAME ) } grep { defined && !ref && length } @$printers;
+    splice @names, MAX_PRINTERS if @names > MAX_PRINTERS;
+    return @names;
+}
+
+# True when a report or failure says nothing that was not recorded recently, so
+# that it need not be written. $kind is 'report' or 'failure'.
+sub nothing_new {
+    my ( $records, $kind, $entry ) = @_;
+
+    my $branch      = $entry->{branch}      || 'unknown';
+    my $register_id = $entry->{register_id} || 'none';
+    my $pcs         = ( $records->{$branch} || {} )->{$register_id} or return 0;
+    my $key         = key_for( $records, $branch, $register_id, $entry->{hostname}, $entry->{pc_id} );
+    my $pc          = $pcs->{$key} or return 0;
+
+    my $id = clean_pc_id( $entry->{pc_id} );
+    return 0 if $id && !$pc->{pc_ids}{$id};
+    return 0 if $id && $key ne "browser-$id" && $pcs->{"browser-$id"};
+
+    my $version = clean_version( $entry->{qz_version} );
+    return 0 if $version && $version ne ( $pc->{qz_version} // '' );
+
+    my $now        = $entry->{now};
+    my $connected  = $pc->{last_connected} // 0;
+    my $connection = ( $pc->{failures} || {} )->{connection};
+
+    if ( $kind eq 'failure' ) {
+        return
+               _category($entry) eq 'connection'
+            && $connection
+            && $connection->{last_seen} > $connected
+            && $now - $connection->{last_seen} < REPEAT_AFTER
+            && ( $connection->{error_message} // '' ) eq ( _text( $entry->{error_message} ) // '' ) ? 1 : 0;
+    }
+
+    return 0 unless $connected && $now - $connected < REPEAT_AFTER;
+    return 0 if $connection && $connection->{last_seen} > $connected;
+
+    my %last = map { $_ => 1 }
+        grep { $pc->{printers}{$_}{last_seen} == $pc->{last_printers_report} } keys %{ $pc->{printers} || {} };
+    my %this = map { $_ => 1 } _printer_names( $entry->{printers} );
+    return join( "\0", sort keys %last ) eq join( "\0", sort keys %this ) ? 1 : 0;
 }
 
 sub prune {

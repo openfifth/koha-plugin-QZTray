@@ -177,14 +177,16 @@ sub configure {
     $self->migrate_to_encrypted_storage();
 
     # "Forget this PC" (value: "<branch>|<register_id>|<pc_key>")
-    if ( my $forget = $cgi->param('forget_pc') ) {
+    my $posted = ( $cgi->request_method // '' ) eq 'POST';
+
+    if ( $posted and my $forget = $cgi->param('forget_pc') ) {
         my ( $branch, $register_id, $key ) = split /\|/, $forget, 3;
         $self->_forget_pc( $branch, $register_id, $key ) if defined $key;
         print $cgi->redirect( "/cgi-bin/koha/plugins/run.pl?class=" . ref($self) . "&method=configure" );
         return;
     }
 
-    unless ( $cgi->param('save') || $cgi->param('upload_certificates') || $cgi->param('save_printer_config') ) {
+    unless ( $posted && ( $cgi->param('save') || $cgi->param('upload_certificates') || $cgi->param('save_printer_config') ) ) {
         $self->_output_configure($openssl_available, $dependency_check);
     }
     else {
@@ -1102,7 +1104,8 @@ A till connected to QZ Tray and reported its printers.
 sub _record_till_report {
     my ( $self, $report ) = @_;
 
-    return $self->_update_till_records( \&Koha::Plugin::Com::OpenFifth::QZTray::Tills::record_report, $report );
+    my ($key) = $self->_update_till_records( 'report', $report );
+    return $key;
 }
 
 =head3 _record_till_failure
@@ -1114,7 +1117,8 @@ A till failed to reach QZ Tray, or to use it.
 sub _record_till_failure {
     my ( $self, $failure ) = @_;
 
-    my $key = $self->_update_till_records( \&Koha::Plugin::Com::OpenFifth::QZTray::Tills::record_failure, $failure );
+    my ( $key, $written ) = $self->_update_till_records( 'failure', $failure );
+    return $key unless $written;
 
     $self->_log_event('warning', 'QZ Tray diagnostic failure logged', {
         branch_code   => $failure->{branch},
@@ -1130,15 +1134,30 @@ sub _record_till_failure {
 }
 
 sub _update_till_records {
-    my ( $self, $record, $report ) = @_;
+    my ( $self, $kind, $report ) = @_;
 
-    my $records   = $self->_get_till_records;
+    my $records = $self->_get_till_records;
+    my %entry   = ( now => time, %$report );
+
+    # Tills report on every page load: don't rewrite everything for old news
+    if ( Koha::Plugin::Com::OpenFifth::QZTray::Tills::nothing_new( $records, $kind, \%entry ) ) {
+        return (
+            Koha::Plugin::Com::OpenFifth::QZTray::Tills::key_for(
+                $records, @entry{qw(branch register_id hostname pc_id)}
+            ),
+            0
+        );
+    }
+
+    my $record
+        = $kind eq 'report'
+        ? \&Koha::Plugin::Com::OpenFifth::QZTray::Tills::record_report
+        : \&Koha::Plugin::Com::OpenFifth::QZTray::Tills::record_failure;
     my $overrides = $self->_get_pc_printer_overrides;
     my $codec     = JSON->new->canonical;
     my $before    = $codec->encode($overrides);
 
-    my %entry = ( now => time, %$report );
-    my $key   = $record->( $records, $overrides, \%entry );
+    my $key = $record->( $records, $overrides, \%entry );
     Koha::Plugin::Com::OpenFifth::QZTray::Tills::prune( $records, $entry{now} );
 
     my %store = ( till_records => JSON::encode_json($records) );
@@ -1147,7 +1166,7 @@ sub _update_till_records {
     $store{pc_printer_overrides} = JSON::encode_json($overrides) if $after ne $before;
     $self->store_data( \%store );
 
-    return $key;
+    return ( $key, 1 );
 }
 
 =head3 _forget_pc
@@ -1190,108 +1209,6 @@ sub _availability_timeout_ms {
     $value = AVAILABILITY_TIMEOUT_MIN if $value < AVAILABILITY_TIMEOUT_MIN;
     $value = AVAILABILITY_TIMEOUT_MAX if $value > AVAILABILITY_TIMEOUT_MAX;
     return $value;
-}
-
-=head3 _log_connection_failure
-
-Log a QZ Tray connection/availability probe failure for a branch+register
-combination. Aggregates by branch -> register with first_seen/last_seen and a
-running count, plus the most recent error details. Used to diagnose fleet-wide
-outages (e.g. a network filter blocking the local QZ Tray socket).
-
-    $self->_log_connection_failure({
-        branch_code    => 'MAIN',
-        branch_name    => 'Main Library',
-        register_id    => '1',
-        register_name  => 'Register 1',
-        failure_type   => 'timeout',
-        error_message  => 'Unable to establish connection with QZ',
-        error_name     => 'Error',
-        timeout_ms     => 1500,
-        secure_context => 1,
-        user_agent     => 'Mozilla/5.0 ...',
-        page_url       => '/pos/pay.pl'
-    });
-
-=cut
-
-sub _log_connection_failure {
-    my ($self, $failure_data) = @_;
-
-    return unless $failure_data && ref($failure_data) eq 'HASH';
-
-    # Retrieve existing diagnostic data
-    my $failures_json = $self->retrieve_data('connection_failures') || '{}';
-    my $failures = {};
-    eval { $failures = decode_json($failures_json); };
-
-    # If decode failed, start fresh
-    $failures = {} unless ref($failures) eq 'HASH';
-
-    my $branch_code = $failure_data->{branch_code} || 'unknown';
-    my $register_id = $failure_data->{register_id} || 'none';
-    my $category    = $failure_data->{category} || 'connection';
-    my $current_time = time();
-
-    # Initialize branch if it doesn't exist
-    $failures->{$branch_code} ||= {
-        branch_name => $failure_data->{branch_name} || $branch_code,
-        registers => {}
-    };
-
-    # Update branch name if provided
-    if ($failure_data->{branch_name}) {
-        $failures->{$branch_code}->{branch_name} = $failure_data->{branch_name};
-    }
-
-    # Initialize register if it doesn't exist
-    $failures->{$branch_code}->{registers}->{$register_id} ||= {
-        register_name => $failure_data->{register_name} || '',
-        categories => {},
-    };
-
-    my $register_data = $failures->{$branch_code}->{registers}->{$register_id};
-
-    # Update register name if provided
-    if ($failure_data->{register_name}) {
-        $register_data->{register_name} = $failure_data->{register_name};
-    }
-
-    # Track connection- and drawer-category failures separately so they don't
-    # overwrite one another for the same register.
-    $register_data->{categories} ||= {};
-    my $cat = $register_data->{categories}->{$category} ||= {
-        count => 0,
-        first_seen => $current_time,
-    };
-
-    # Update aggregate + most-recent-failure details for this category
-    $cat->{count}          = ($cat->{count} || 0) + 1;
-    $cat->{last_seen}      = $current_time;
-    $cat->{failure_type}   = $failure_data->{failure_type};
-    $cat->{error_message}  = $failure_data->{error_message};
-    $cat->{error_name}     = $failure_data->{error_name};
-    $cat->{timeout_ms}     = $failure_data->{timeout_ms};
-    $cat->{secure_context} = $failure_data->{secure_context};
-    $cat->{printer}        = $failure_data->{printer};
-    $cat->{user_agent}     = $failure_data->{user_agent};
-    $cat->{page_url}       = $failure_data->{page_url};
-    $cat->{qz_version}     = $self->_sanitize_qz_version( $failure_data->{qz_version} );
-
-    # Store updated diagnostic data
-    $self->store_data({
-        connection_failures => JSON::encode_json($failures)
-    });
-
-    # Also log to Koha log for permanent record
-    $self->_log_event('warning', 'QZ Tray diagnostic failure logged', {
-        branch_code   => $branch_code,
-        register_id   => $register_id,
-        category      => $category,
-        failure_type  => $failure_data->{failure_type},
-        error_message => $failure_data->{error_message},
-        action        => 'qz_diagnostic'
-    });
 }
 
 =head3 _sanitize_hostname

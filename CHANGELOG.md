@@ -20,6 +20,11 @@ along with the comparison links — do not edit the heading or the links by hand
 - Saving the configuration page stays on the page, and only applies printer choices you changed.
 - **The discovery and diagnostic history is discarded on upgrade**, because it cannot be assigned to a PC. It builds up again as tills are used. Saved printer settings are kept.
 
+### Security
+
+- The API routes that record reports and save a PC's printer now require a staff login with `catalogue` permission.
+- Forgetting a PC and saving the configuration page now require a form submission (POST).
+
 ### Removed
 
 - The separate "PC-specific printers" table and "Printer Discovery & Diagnostics" section.

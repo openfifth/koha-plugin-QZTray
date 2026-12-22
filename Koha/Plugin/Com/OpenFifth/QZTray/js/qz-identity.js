@@ -9,6 +9,9 @@
     var ID_KEY = 'qzPcId';
     var HOSTNAME_KEY = 'qzPcHostname';
 
+    // The hostname is also held for this page, in case storage is blocked
+    var pageHostname = '';
+
     // Storage can be blocked by browser policy: everything here copes with that
     function read(key) {
         try {
@@ -43,11 +46,12 @@
 
         /** The last hostname QZ Tray reported in this browser, or '' */
         getHostname: function() {
-            return read(HOSTNAME_KEY);
+            return pageHostname || read(HOSTNAME_KEY);
         },
 
         setHostname: function(hostname) {
             if (hostname) {
+                pageHostname = hostname;
                 write(HOSTNAME_KEY, hostname);
             }
         },

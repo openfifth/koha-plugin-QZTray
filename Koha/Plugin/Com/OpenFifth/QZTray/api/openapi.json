@@ -148,6 +148,11 @@
     "post": {
       "x-mojo-to": "Com::OpenFifth::QZTray::Controllers::Auth#logError",
       "operationId": "logError",
+      "x-koha-authorization": {
+        "permissions": {
+          "catalogue": "1"
+        }
+      },
       "tags": [
         "qztray-logging"
       ],
@@ -241,6 +246,11 @@
     "post": {
       "x-mojo-to": "Com::OpenFifth::QZTray::Controllers::Auth#logPrinter",
       "operationId": "logPrinter",
+      "x-koha-authorization": {
+        "permissions": {
+          "catalogue": "1"
+        }
+      },
       "tags": [
         "qztray-logging"
       ],
@@ -345,6 +355,11 @@
     "post": {
       "x-mojo-to": "Com::OpenFifth::QZTray::Controllers::Auth#logConnection",
       "operationId": "logConnection",
+      "x-koha-authorization": {
+        "permissions": {
+          "catalogue": "1"
+        }
+      },
       "tags": [
         "qztray-logging"
       ],
@@ -476,6 +491,11 @@
     "post": {
       "x-mojo-to": "Com::OpenFifth::QZTray::Controllers::Auth#setPcPrinter",
       "operationId": "setPcPrinter",
+      "x-koha-authorization": {
+        "permissions": {
+          "catalogue": "1"
+        }
+      },
       "tags": [
         "qztray-config"
       ],
