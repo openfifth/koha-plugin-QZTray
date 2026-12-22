@@ -74,3 +74,8 @@ test('details modal: title, default button, and colour with icons', () => {
         assert.ok(modal.includes(markup), markup);
     }
 });
+
+test('details modal: no status label repeating the update alert', () => {
+    const modal = template.slice(template.indexOf('<div class="modal"'));
+    assert.match(modal, /\[% IF pc\.status != 'update_qz' %\]\s*<p><span class="badge/);
+});

@@ -308,7 +308,9 @@
                                     <button type="button" class="btn-close" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
                                 </div>
                                 <div class="modal-body">
+                                    [% IF pc.status != 'update_qz' %]
                                     <p><span class="badge [% status_class.${pc.status} | html %]">[% status_label.${pc.status} | html %]</span></p>
+                                    [% END %]
                                     <p>
                                         QZ Tray: [% pc.qz_version || 'not known' | html %]<br />
                                         Hostname: [% pc.hostname || 'not known' | html %]<br />
