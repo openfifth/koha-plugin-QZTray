@@ -136,7 +136,7 @@ without opening the drawer.
 
 ## Supported printers
 
-- Bixolon SRP-350 series
+- Bixolon SRP-330, SRP-332, SRP-350, SRP-380 and SRP-382 series
 - Epson TM-T88 series (the original through to the VII)
 - Epson TM-H6000 series (receipt and slip)
 - Epson TM-T20 series

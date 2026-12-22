@@ -1,5 +1,5 @@
 use Modern::Perl;
-use Test::More tests => 13;
+use Test::More tests => 14;
 use Test::MockModule;
 use Test::MockObject;
 use JSON::MaybeXS qw(decode_json encode_json);
@@ -212,6 +212,16 @@ subtest 'Epson TM-T88 models' => sub {
         is_deeply( $code && $code->{bytes}, [ 27, 112, 48, 55, 121 ], "TM-T88$model opens the drawer" );
     }
     ok( $plugin->_is_supported_printer('Epson TM-T88III Receipt (Copy 1)'), 'whatever the case or copy number' );
+};
+
+subtest 'Bixolon SRP-330 and SRP-380 families' => sub {
+    my @names = map { "BIXOLON SRP-$_" } '330', '330II', '330III', '332II', '332III', '380', '380II', '382', '382II';
+    plan tests => scalar @names;
+
+    for my $name (@names) {
+        my $code = $plugin->_get_printer_drawer_code($name);
+        is_deeply( $code && $code->{bytes}, [ 27, 112, 48, 55, 121 ], "$name opens the drawer" );
+    }
 };
 
 subtest 'other Epson printers' => sub {

@@ -89,6 +89,26 @@ our $PRINTER_DRAWER_CODES = {
         bytes => [27, 112, 48, 55, 121],
         description => 'Bixolon SRP-350'
     },
+    'Bixolon SRP-330' => {
+        code => 'ESC_p_0_55_y',
+        bytes => [27, 112, 48, 55, 121],
+        description => 'Bixolon SRP-330'
+    },
+    'Bixolon SRP-332' => {
+        code => 'ESC_p_0_55_y',
+        bytes => [27, 112, 48, 55, 121],
+        description => 'Bixolon SRP-332'
+    },
+    'Bixolon SRP-380' => {
+        code => 'ESC_p_0_55_y',
+        bytes => [27, 112, 48, 55, 121],
+        description => 'Bixolon SRP-380'
+    },
+    'Bixolon SRP-382' => {
+        code => 'ESC_p_0_55_y',
+        bytes => [27, 112, 48, 55, 121],
+        description => 'Bixolon SRP-382'
+    },
 
     # Epson printers
     # One entry for every TM-T88 generation: they share the drawer command
