@@ -113,15 +113,30 @@ our $PRINTER_DRAWER_CODES = {
         bytes => [27, 112, 48, 55, 121],
         description => 'Epson TM-T70 series'
     },
+    'Epson TM-T81' => {
+        code => 'ESC_p_0_55_y',
+        bytes => [27, 112, 48, 55, 121],
+        description => 'Epson TM-T81 series'
+    },
     'Epson TM-T82' => {
         code => 'ESC_p_0_55_y',
         bytes => [27, 112, 48, 55, 121],
         description => 'Epson TM-T82 series'
     },
+    'Epson TM-T83' => {
+        code => 'ESC_p_0_55_y',
+        bytes => [27, 112, 48, 55, 121],
+        description => 'Epson TM-T83 series'
+    },
     'Epson TM-m30' => {
         code => 'ESC_p_0_55_y',
         bytes => [27, 112, 48, 55, 121],
         description => 'Epson TM-m30 series'
+    },
+    'Epson TM-m50' => {
+        code => 'ESC_p_0_55_y',
+        bytes => [27, 112, 48, 55, 121],
+        description => 'Epson TM-m50 series'
     },
     # Epson's driver names these by resolution rather than model
     'Epson TM-T(180dpi)' => {

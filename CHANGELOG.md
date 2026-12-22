@@ -14,7 +14,7 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ### Added
 
-- Support for the Epson TM-H6000 series (receipt and slip), the TM-T20, TM-T70, TM-T82 and TM-m30 series, and printers named TM-T(180dpi) or TM-T(203dpi).
+- Support for the Epson TM-H6000 series (receipt and slip), the TM-T20, TM-T70, TM-T81, TM-T82, TM-T83, TM-m30 and TM-m50 series, and printers named TM-T(180dpi) or TM-T(203dpi).
 
 ### Fixed
 
