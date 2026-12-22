@@ -14,6 +14,7 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ### Added
 
+- An on-screen notice on PCs running QZ Tray older than 2.2.2, asking for it to be updated. "Remind me tomorrow" hides it for the rest of the day.
 - Debug and discovery logging now records the QZ Tray version. The configuration page (debug mode) shows the versions seen per register, lists those older than 2.2.2 as needing an update, and shows the version against each failure. PC hostnames are shown for versions that can report them, and failed hostname lookups are recorded.
 
 ### Fixed

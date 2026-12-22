@@ -400,3 +400,83 @@ for (const [version, hostname] of [['2.2.4', 'pc1'], ['2.2.1', undefined]]) {
         assert.equal(JSON.stringify(sent.printers), '["Fax"]');
     });
 }
+
+/* "Please update QZ Tray" notice */
+
+function fakeDocument() {
+    const make = (tag) => ({
+        tag, children: [], listeners: {}, attrs: {}, textContent: '', parentNode: null,
+        setAttribute(k, v) { this.attrs[k] = v; },
+        addEventListener(k, f) { this.listeners[k] = f; },
+        appendChild(c) { c.parentNode = this; this.children.push(c); return c; },
+        insertBefore(c) { c.parentNode = this; this.children.unshift(c); return c; },
+        removeChild(c) { this.children.splice(this.children.indexOf(c), 1); c.parentNode = null; },
+        get firstChild() { return this.children[0] || null; }
+    });
+    const main = make('main');
+    const find = (el, id) => (el.id === id ? el : el.children.map((c) => find(c, id)).find(Boolean) || null);
+    return { main, body: make('body'), createElement: make, querySelector: () => main, getElementById: (id) => find(main, id) };
+}
+
+const text = (el) => el.textContent + el.children.map(text).join('');
+
+function noticeSetup(store) {
+    const s = setup();
+    const document = fakeDocument();
+    s.win.document = document;
+    s.win.localStorage = {
+        getItem: (k) => (k in store ? store[k] : null),
+        setItem: (k, v) => { store[k] = String(v); }
+    };
+    return Object.assign(s, { document, messaging: new s.win.QZMessaging(s.config) });
+}
+
+test('update notice: names the installed version and is not duplicated', () => {
+    const { document, messaging } = noticeSetup({});
+    messaging.showUpdateNotice('2.2.1');
+    messaging.showUpdateNotice('2.2.1');
+    assert.equal(document.main.children.length, 1);
+    assert.match(text(document.main), /QZ Tray 2\.2\.1.*out of date/);
+    assert.match(text(document.main), /2\.2\.2 or later/);
+});
+
+test('update notice: dismissing hides it for the rest of the day only', () => {
+    const store = {};
+    const first = noticeSetup(store);
+    first.messaging.showUpdateNotice('2.2.1');
+    const close = first.document.main.children[0].children.find((c) => c.tag === 'button');
+    close.listeners.click();
+    assert.equal(first.document.main.children.length, 0);
+
+    const sameDay = noticeSetup(store);
+    sameDay.messaging.showUpdateNotice('2.2.1');
+    assert.equal(sameDay.document.main.children.length, 0);
+
+    store.qzUpdateNoticeDismissed = 'Mon Jan 01 2001';
+    const later = noticeSetup(store);
+    later.messaging.showUpdateNotice('2.2.1');
+    assert.equal(later.document.main.children.length, 1);
+});
+
+test('update notice: still shown when browser storage is blocked', () => {
+    const { win, document, messaging } = noticeSetup({});
+    win.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+    messaging.showUpdateNotice('2.2.1');
+    assert.equal(document.main.children.length, 1);
+    document.main.children[0].children.find((c) => c.tag === 'button').listeners.click();
+    assert.equal(document.main.children.length, 0);
+});
+
+for (const [version, shown] of [['2.1.0', true], ['2.2.1', true], ['2.2.2', false], ['2.2.4', false], ['', false]]) {
+    test(`page load with QZ ${version || 'version unknown'}: notice ${shown ? 'shown' : 'not shown'}`, async () => {
+        const { win, availability, drawer, config, document, messaging } = noticeSetup({});
+        win.qz.websocket = { isActive: () => true };
+        win.state.version = version || undefined;
+        win.qz.api.getVersion = async () => version;
+        const integration = loadIntegration(win, availability, drawer, config);
+        win.document = document;
+        integration.messaging = messaging;
+        await integration.checkQZVersion();
+        assert.equal(document.main.children.length, shown ? 1 : 0);
+    });
+}

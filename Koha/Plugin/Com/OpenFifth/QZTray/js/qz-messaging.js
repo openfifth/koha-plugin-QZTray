@@ -94,6 +94,56 @@
         },
 
         /**
+         * Ask whoever is at this PC to get QZ Tray updated. Shown as its own
+         * banner (transient_result is overwritten by drawer messages and isn't
+         * on every page). Dismissing it hides it until tomorrow.
+         */
+        showUpdateNotice: function(version) {
+            var id = 'qz-update-notice';
+            var key = 'qzUpdateNoticeDismissed';
+            var today = new Date().toDateString();
+
+            if (document.getElementById(id)) {
+                return;
+            }
+            try {
+                if (window.localStorage.getItem(key) === today) {
+                    return;
+                }
+            } catch (e) {
+                // Storage blocked: just show it
+            }
+
+            var notice = document.createElement('div');
+            notice.id = id;
+            notice.className = 'alert alert-warning';
+            notice.setAttribute('role', 'alert');
+
+            var message = document.createElement('span');
+            message.textContent = 'QZ Tray ' + version + ' on this computer is out of date. ' +
+                'Please ask your IT team to update it to version 2.2.2 or later.';
+            notice.appendChild(message);
+
+            var close = document.createElement('button');
+            close.type = 'button';
+            close.className = 'btn btn-default btn-sm';
+            close.textContent = 'Remind me tomorrow';
+            close.setAttribute('style', 'margin-left: 1em;');
+            close.addEventListener('click', function() {
+                notice.parentNode.removeChild(notice);
+                try {
+                    window.localStorage.setItem(key, today);
+                } catch (e) {
+                    // Storage blocked: it will reappear on the next page
+                }
+            });
+            notice.appendChild(close);
+
+            var target = document.querySelector('main') || document.body;
+            target.insertBefore(notice, target.firstChild);
+        },
+
+        /**
          * Get user-friendly error message based on error type
          */
         getUserFriendlyErrorMessage: function(error) {

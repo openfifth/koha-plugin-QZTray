@@ -95,6 +95,9 @@
                         // Initialize POS toolbar now that drawer is ready
                         this.posToolbar.initialize();
 
+                        // Ask for an update if this PC's QZ Tray is too old
+                        this.checkQZVersion();
+
                         // Discover and log printers if discovery mode or debug mode is enabled
                         if (window.qzConfig.discoveryMode || window.qzConfig.debugMode) {
                             this.discoverPrinters();
@@ -165,6 +168,18 @@
             if (window.qzConfig.debugMode) {
                 console.log('QZ Tray: Integration reset');
             }
+        },
+
+        /**
+         * Show the update notice if the connected QZ Tray is older than 2.2.2.
+         */
+        checkQZVersion: function() {
+            var self = this;
+            return this.availability.getQZVersion().then(function(version) {
+                if (version && !self.drawer._hasHostnameCall(version)) {
+                    self.messaging.showUpdateNotice(version);
+                }
+            });
         },
 
         /**
