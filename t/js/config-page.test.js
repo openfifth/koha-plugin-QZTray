@@ -13,9 +13,9 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'Koha', 'Plugin
 
 test('filter: search text and problems only', () => {
     const { matches } = win.QZConfigPage;
-    const row = { text: 'Chester Library Staff DT-1 EPSON', problem: false };
-    assert.equal(matches(row, 'chester', false), true);
-    assert.equal(matches(row, 'nantwich', false), false);
+    const row = { text: 'Central Library Staff DT-1 EPSON', problem: false };
+    assert.equal(matches(row, 'central', false), true);
+    assert.equal(matches(row, 'branch', false), false);
     assert.equal(matches(row, '', true), false);
     assert.equal(matches({ text: 'x', problem: true }, '', true), true);
 });
