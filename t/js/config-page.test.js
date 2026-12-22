@@ -30,9 +30,8 @@ test('settings page is built from the usual Koha components', () => {
     assert.ok(!template.includes('<dialog'), 'no home-made dialog');
 });
 
-test('tabs and modals work with old and new Bootstrap', () => {
-    for (const attr of ['data-toggle="tab"', 'data-bs-toggle="tab"', 'data-toggle="modal"', 'data-bs-toggle="modal"',
-        'data-dismiss="modal"', 'data-bs-dismiss="modal"']) {
+test('tabs and modals are driven by Bootstrap 5 attributes', () => {
+    for (const attr of ['data-bs-toggle="tab"', 'data-bs-toggle="modal"', 'data-bs-dismiss="modal"']) {
         assert.ok(template.includes(attr), attr);
     }
 });
@@ -53,11 +52,13 @@ test('Settings is the first tab and the one open by default', () => {
     assert.match(template, /class="tab-pane" id="tills_panel"/);
 });
 
-test('choosing a tab records it in the address, so saving returns to it', () => {
+test('choosing a tab records it in the address and the form, so saving returns to it', () => {
     const calls = [];
     const history = { replaceState: (a, b, url) => calls.push(url) };
-    win.QZConfigPage.rememberTab(history, { getAttribute: () => '#tills_panel' });
+    const form = { action: '/run.pl#settings_panel', getAttribute() { return this.action; }, setAttribute(k, v) { this.action = v; } };
+    win.QZConfigPage.rememberTab(history, { getAttribute: () => '#tills_panel' }, form);
     assert.deepEqual(calls, ['#tills_panel']);
+    assert.equal(form.action, '/run.pl#tills_panel');
 });
 
 test('a register or PC with nothing to choose says why', () => {
@@ -68,7 +69,7 @@ test('a register or PC with nothing to choose says why', () => {
 
 test('details modal: title, default button, and colour with icons', () => {
     assert.ok(template.includes('[% branch.name | html %]: [% register.name | html %] &#91;[% pc.label | html %]&#93;'));
-    assert.match(template, /<button type="button" class="btn btn-primary" data-dismiss="modal" data-bs-dismiss="modal">Close<\/button>/);
+    assert.match(template, /<button type="button" class="btn btn-primary" data-bs-dismiss="modal">Close<\/button>/);
     const modal = template.slice(template.indexOf('<div class="modal"'));
     for (const markup of ['text-success', 'fa-check-circle', 'text-danger', 'fa-times-circle', 'fa-exclamation-triangle']) {
         assert.ok(modal.includes(markup), markup);

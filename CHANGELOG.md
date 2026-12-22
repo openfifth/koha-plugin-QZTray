@@ -14,6 +14,9 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ### Changed
 
+- **Koha 24.11 or later is now required** (was 22.05; the configuration page already needed 24.05).
+- The configuration page uses Koha's standard plugin page layout, with the Administration menu, and its forms follow Koha's CSRF conventions.
+
 - The configuration page is now two tabs, **Settings** (shown first) and **Tills**. **Tills** lists one row per library, register and PC with its status, printer, QZ Tray version and last seen, with a Details pop-up and search and "Only show problems" filters. **Settings** holds the certificate and options.
 - A printer can be chosen for any PC from the configuration page, including PCs whose QZ Tray cannot report a hostname (each browser now keeps its own ID).
 - "Enable discovery mode" is replaced by "Collect till information" (on after upgrading if discovery or debug mode was on). Debug mode now only controls browser console logging.
@@ -21,6 +24,8 @@ along with the comparison links — do not edit the heading or the links by hand
 - **The discovery and diagnostic history is discarded on upgrade**, because it cannot be assigned to a PC. It builds up again as tills are used. Saved printer settings are kept.
 
 ### Security
+
+- The till script and the configuration page carry Content-Security-Policy nonces, so they keep working where Koha 26.05 or later enforces a policy (QZ Tray also needs a `connect-src` entry, see the README).
 
 - The API routes that record reports and save a PC's printer now require a staff login with `catalogue` permission.
 - Forgetting a PC and saving the configuration page now require a form submission (POST).

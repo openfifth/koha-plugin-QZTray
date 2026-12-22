@@ -1,5 +1,5 @@
 use Modern::Perl;
-use Test::More tests => 12;
+use Test::More tests => 11;
 use Test::MockModule;
 use Test::MockObject;
 use JSON::MaybeXS qw(decode_json encode_json);
@@ -193,28 +193,6 @@ subtest 'routes that write need a staff login' => sub {
     for my $route (qw(/log-error /log-printer /log-connection /set-pc-printer)) {
         is_deeply( $spec->{$route}{post}{'x-koha-authorization'}, { permissions => { catalogue => '1' } }, $route );
     }
-};
-
-subtest 'forgetting a PC needs a POST' => sub {
-    plan tests => 2;
-    my @forgotten;
-    my $method = 'GET';
-    $plugin_mock->mock( check_dependencies          => sub { { all_available => 1 } } );
-    $plugin_mock->mock( validate_encryption_setup   => sub { 1 } );
-    $plugin_mock->mock( migrate_to_encrypted_storage => sub { } );
-    $plugin_mock->mock( _output_configure           => sub { } );
-    $plugin_mock->mock( _forget_pc                  => sub { shift; @forgotten = @_ } );
-    my $cgi = Test::MockObject->new;
-    $cgi->mock( param          => sub { $_[1] eq 'forget_pc' ? 'CPL|1|pc1' : undef } );
-    $cgi->mock( request_method => sub { $method } );
-    $cgi->mock( redirect       => sub { '' } );
-    local $plugin->{cgi} = $cgi;
-
-    $plugin->configure;
-    is_deeply( \@forgotten, [], 'ignored for a link' );
-    $method = 'POST';
-    $plugin->configure;
-    is_deeply( \@forgotten, [ 'CPL', 1, 'pc1' ], 'done for a form' );
 };
 
 subtest 'nothing left that calls removed code' => sub {

@@ -63,7 +63,7 @@ eval {
 use Koha::Plugin::Com::OpenFifth::QZTray::Tills;
 
 our $VERSION         = '1.4.0';
-our $MINIMUM_VERSION = "22.05.00";
+our $MINIMUM_VERSION = "24.11.00";
 our $MAXIMUM_VERSION = "26.05.00";
 
 our $metadata = {
@@ -176,23 +176,24 @@ sub configure {
     # Migrate any existing plain text data to encrypted storage
     $self->migrate_to_encrypted_storage();
 
-    # "Forget this PC" (value: "<branch>|<register_id>|<pc_key>")
-    my $posted = ( $cgi->request_method // '' ) eq 'POST';
+    # Only a POST carrying a cud- op changes anything: Koha's CSRF protection
+    # covers POST and not GET.
+    my $op = ( $cgi->request_method // '' ) eq 'POST' ? scalar( $cgi->param('op') ) // '' : '';
 
-    if ( $posted and my $forget = $cgi->param('forget_pc') ) {
-        my ( $branch, $register_id, $key ) = split /\|/, $forget, 3;
-        $self->_forget_pc( $branch, $register_id, $key ) if defined $key;
+    # "Forget this PC": op is "cud-forget|<branch>|<register_id>|<pc_key>"
+    if ( $op =~ /\Acud-forget\|([^|]*)\|([^|]*)\|(.+)\z/ ) {
+        $self->_forget_pc( $1, $2, $3 );
         print $cgi->redirect( "/cgi-bin/koha/plugins/run.pl?class=" . ref($self) . "&method=configure" );
         return;
     }
 
-    unless ( $posted && ( $cgi->param('save') || $cgi->param('upload_certificates') || $cgi->param('save_printer_config') ) ) {
+    unless ( $op eq 'cud-save' || $op eq 'cud-upload' ) {
         $self->_output_configure($openssl_available, $dependency_check);
     }
     else {
         my @errors;
-        my $is_certificate_upload = $cgi->param('upload_certificates');
-        my $is_printer_config_save = $cgi->param('save_printer_config');
+        my $is_certificate_upload  = $op eq 'cud-upload';
+        my $is_printer_config_save = $op eq 'cud-save';
 
         # Handle certificate file upload (for certificate upload or full save)
         my $cert_upload = $cgi->upload('certificate_upload');
@@ -340,23 +341,13 @@ sub configure {
             $self->_output_configure($openssl_available, $dependency_check, \@errors);
         }
         else {
-            if ($is_certificate_upload) {
-                $self->_log_event('info', 'Certificate files uploaded successfully', {
-                    action => 'certificate_upload_complete'
-                });
-                # Redirect back to configuration page to show results
-                print $cgi->redirect("/cgi-bin/koha/plugins/run.pl?class=" . ref($self) . "&method=configure");
-            } elsif ($is_printer_config_save) {
-                $self->_log_event('info', 'Printer configuration updated successfully', {
-                    action => 'printer_configuration_complete'
-                });
-                print $cgi->redirect("/cgi-bin/koha/plugins/run.pl?class=" . ref($self) . "&method=configure");
-            } else {
-                $self->_log_event('info', 'Plugin configuration updated successfully', {
-                    action => 'configuration_complete'
-                });
-                $self->go_home();
-            }
+            $self->_log_event(
+                'info',
+                $is_certificate_upload ? 'Certificate files uploaded successfully' : 'Printer configuration updated successfully',
+                { action => $is_certificate_upload ? 'certificate_upload_complete' : 'printer_configuration_complete' }
+            );
+            # Stay on the page to show the result
+            print $cgi->redirect( "/cgi-bin/koha/plugins/run.pl?class=" . ref($self) . "&method=configure" );
         }
     }
 }
@@ -557,6 +548,8 @@ sub _generate_qz_js {
     # Query parameters force cache invalidation without changing the file path.
     my $cache_param = "?v=$VERSION";
 
+    my $nonce = _csp_nonce();
+
     return qq{
 <!-- QZ Tray JavaScript Libraries (loaded as external files) -->
 <script type="text/javascript" src="$static_base/js/rsvp-3.1.0.min.js$cache_param"></script>
@@ -564,7 +557,7 @@ sub _generate_qz_js {
 <script type="text/javascript" src="$static_base/js/jsrsasign-all-min.js$cache_param"></script>
 <script type="text/javascript" src="$static_base/js/qz-tray.js$cache_param"></script>
 
-<script type="text/javascript">
+<script type="text/javascript"$nonce>
 // QZ Tray Configuration
 window.qzConfig = {
     apiBase: '$api_base',
@@ -594,6 +587,16 @@ window.qzConfig = {
 <script type="text/javascript" src="$static_base/js/qz-pos-toolbar.js$cache_param"></script>
 <script type="text/javascript" src="$static_base/js/qz-tray-integration.js$cache_param"></script>
     };
+}
+
+# The ' nonce="..."' attribute for an inline <script> when Koha enforces a
+# Content-Security-Policy (26.05 onwards), otherwise ''.
+sub _csp_nonce {
+    return '' unless C4::Context->preference('Version') >= 26.05;
+
+    require Koha::ContentSecurityPolicy;
+    my $csp = Koha::ContentSecurityPolicy->new();
+    return $csp->is_enabled ? ' nonce="' . $csp->get_nonce . '"' : '';
 }
 
 sub _read_js_file {

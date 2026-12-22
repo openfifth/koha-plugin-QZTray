@@ -62,10 +62,12 @@
 
     /**
      * Bootstrap doesn't put the chosen tab in the address. Saving posts to the
-     * current address and returns to it, so record it there.
+     * form's address and returns to it, so record it in both.
      */
-    function rememberTab(history, tab) {
-        history.replaceState(null, '', tab.getAttribute('href'));
+    function rememberTab(history, tab, form) {
+        var hash = tab.getAttribute('href');
+        history.replaceState(null, '', hash);
+        form.setAttribute('action', form.getAttribute('action').split('#')[0] + hash);
     }
 
     function init() {
@@ -75,12 +77,11 @@
         }
 
         markThisPc();
-        openTabFromHash(document, window.location.hash);
 
         // Tabs and modals are Bootstrap's, driven by the markup
         all(document, '.toptabs .nav-tabs a').forEach(function(tab) {
             tab.addEventListener('click', function() {
-                rememberTab(window.history, tab);
+                rememberTab(window.history, tab, form);
             });
         });
         document.addEventListener('click', function(e) {
@@ -95,6 +96,8 @@
                 e.preventDefault();
             }
         });
+
+        openTabFromHash(document, window.location.hash);
 
         var search = document.getElementById('qz-search');
         search.addEventListener('input', filter);
