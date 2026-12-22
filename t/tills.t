@@ -57,4 +57,38 @@ subtest 'drawer errors age out, old PCs are pruned' => sub {
     is_deeply( $r, {} );
 };
 
+subtest 'view' => sub {
+    my ( $r, $o ) = ( {}, { till9 => { 1 => 'Gone' } } );
+    f( 'record_report', $r, $o, { %at, printers => [ 'Good', 'Fax' ], now => $now } );
+    f( 'record_report', $r, $o, { %at, register_id => 2, printers => ['Good'], now => $now } );
+    my $view = f( 'build_view',
+        registers => [ map { { id => $_, name => "R$_", branch_code => 'CPL', branch_name => 'Centre' } } 1, 2, 3 ],
+        records => $r, overrides => $o, mappings => { 1 => 'Old default' },
+        is_supported => sub { $_[0] ne 'Fax' }, now => $now );
+    my ( $one, $two, $three ) = @{ $view->[0]{registers} };
+    is_deeply( [ map { $_->{label} } @{ $one->{pcs} } ], [ 'till9', 'Unnamed (a3f2)' ] );
+    is( $one->{pcs}[0]{status}, 'not_seen' );
+    is_deeply( $one->{pcs}[1]{options}, [ { name => 'Good', missing => 0 } ] );
+    is_deeply( $one->{default_options}, [ { name => 'Good', missing => 0 }, { name => 'Old default', missing => 1 } ] );
+    is( scalar @{ $two->{pcs} }, 1 );
+    is_deeply( $three->{pcs}, [] );
+};
+
+subtest 'apply_changes only applies what the admin changed' => sub {
+    my $m = { 1 => 'Till saved' };
+    my $o = { till1 => { 1 => 'Till picked' } };
+    my $n = f( 'apply_changes', {
+        'default|1'  => '',  'orig|default|1'  => '',      # unchanged on the page
+        'pc|1|till1' => '',  'orig|pc|1|till1' => '',      # unchanged, till saved meanwhile
+        'pc|2|till1' => 'New<', 'orig|pc|2|till1' => '',
+        'pc|1|unidentified' => 'X', 'orig|pc|1|unidentified' => '',
+        'pc|x|till1' => 'X', 'orig|pc|x|till1' => '',
+    }, $m, $o );
+    is( $n, 1 );
+    is_deeply( $m, { 1 => 'Till saved' } );
+    is_deeply( $o, { till1 => { 1 => 'Till picked', 2 => 'New' } } );
+    f( 'apply_changes', { 'pc|1|till1' => '', 'orig|pc|1|till1' => 'Till picked' }, $m, $o );
+    is_deeply( $o, { till1 => { 2 => 'New' } } );
+};
+
 done_testing;

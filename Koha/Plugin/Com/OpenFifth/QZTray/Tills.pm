@@ -114,6 +114,164 @@ sub status {
     return 'connected';
 }
 
+my %PROBLEM = map { $_ => 1 } qw(cannot_connect update_qz drawer_error);
+
+# Everything the Tills tab shows, grouped branch -> register -> PC
+sub build_view {
+    my (%args) = @_;
+    my ( $records, $overrides, $mappings, $now ) = @args{qw(records overrides mappings now)};
+
+    my %branches;
+    my %registers;
+    foreach my $register ( @{ $args{registers} } ) {
+        my $branch = $register->{branch_code};
+        $branches{$branch} ||= { code => $branch, name => $register->{branch_name} || $branch };
+        $registers{$branch}{ $register->{id} } = $register->{name};
+    }
+
+    # Reports sent with no register selected
+    foreach my $branch ( keys %$records ) {
+        next unless $records->{$branch}{none};
+        $branches{$branch} ||= { code => $branch, name => $branch };
+        $registers{$branch}{none} = 'No register selected';
+    }
+
+    my @view;
+    foreach my $branch ( sort { lc $a->{name} cmp lc $b->{name} } values %branches ) {
+        my $code = $branch->{code};
+        my $of   = $registers{$code};
+        my @rows;
+
+        foreach my $register_id ( sort { lc $of->{$a} cmp lc $of->{$b} } keys %$of ) {
+            my $pcs = $records->{$code}{$register_id} || {};
+
+            my %keys = map { $_ => 1 }
+                grep { $now - ( $pcs->{$_}{last_seen} // 0 ) <= PRUNE_AFTER } keys %$pcs;
+
+            # A saved choice stays visible even if that PC has gone quiet
+            $keys{$_} = 1
+                for grep { defined $overrides->{$_}{$register_id} } keys %$overrides;
+
+            my @pcs = map {
+                _pc_view( $_, $pcs->{$_}, $overrides->{$_}{$register_id}, $args{is_supported}, $now )
+            } keys %keys;
+            @pcs = sort { lc $a->{label} cmp lc $b->{label} || $a->{key} cmp $b->{key} } @pcs;
+
+            my %found   = map { $_->{name} => 1 } map { grep { !$_->{missing} } @{ $_->{options} } } @pcs;
+            my $default = $mappings->{$register_id} // '';
+
+            push @rows, {
+                id              => $register_id,
+                name            => $of->{$register_id},
+                default         => $default,
+                default_options => _options( [ keys %found ], $default ),
+                pcs             => \@pcs,
+            };
+        }
+
+        push @view, { %$branch, registers => \@rows };
+    }
+
+    return \@view;
+}
+
+sub _pc_view {
+    my ( $key, $pc, $saved, $is_supported, $now ) = @_;
+
+    my $seen = $pc && $pc->{last_seen} && $now - $pc->{last_seen} <= PRUNE_AFTER ? $pc : undef;
+    my @pc_ids = sort keys %{ $seen ? $seen->{pc_ids} || {} : {} };
+    push @pc_ids, $1 if !@pc_ids && $key =~ /\Abrowser-(.+)\z/;
+
+    my $printers = $seen ? $seen->{printers} || {} : {};
+    my ( @supported, @unsupported, @current );
+    foreach my $name ( sort keys %$printers ) {
+        my $entry = { name => $name, last_seen => $printers->{$name}{last_seen} };
+        if ( $is_supported->($name) ) {
+            push @supported, $entry;
+            push @current, $name
+                if $printers->{$name}{last_seen} == ( $seen->{last_printers_report} // 0 );
+        }
+        else {
+            push @unsupported, $entry;
+        }
+    }
+
+    my $hostname = $key =~ /\Abrowser-/ || $key eq 'unidentified' ? '' : $key;
+    my $label
+        = $hostname              ? $hostname
+        : $key eq 'unidentified' ? 'Unidentified PC'
+        :                          'Unnamed (' . substr( $pc_ids[0] // '????', 0, 4 ) . ')';
+
+    my $status   = status( $seen, $now );
+    my $failures = $seen ? $seen->{failures} || {} : {};
+
+    return {
+        key         => $key,
+        label       => $label,
+        hostname    => $hostname,
+        pc_ids      => \@pc_ids,
+        status      => $status,
+        problem     => $PROBLEM{$status} ? 1 : 0,
+        qz_version  => $seen ? $seen->{qz_version} // '' : '',
+        saved       => $saved // '',
+        options     => _options( \@current, $saved // '' ),
+        supported   => \@supported,
+        unsupported => \@unsupported,
+        failures    => [ map { +{ %{ $failures->{$_} }, category => $_ } } sort keys %$failures ],
+        last_seen   => $seen ? $seen->{last_seen} : undef,
+    };
+}
+
+# Dropdown entries: what is there now, plus a saved value that no longer is
+sub _options {
+    my ( $names, $saved ) = @_;
+
+    my @options = map { +{ name => $_, missing => 0 } } sort @$names;
+    push @options, { name => $saved, missing => 1 }
+        if length $saved && !grep { $_ eq $saved } @$names;
+
+    return \@options;
+}
+
+# Apply the dropdowns an admin actually changed. Each field "x" comes with
+# "orig|x", the value the page was drawn with, so that a choice a till saved
+# while the page was open is left alone. Returns the number applied.
+sub apply_changes {
+    my ( $params, $mappings, $overrides ) = @_;
+    my $changed = 0;
+
+    foreach my $name ( sort keys %$params ) {
+        my ( $register_id, $key );
+        if ( $name =~ /\Adefault\|(\d+)\z/ ) {
+            $register_id = $1;
+        }
+        elsif ( $name =~ /\Apc\|(\d+)\|([a-z0-9._-]+)\z/ && $2 ne 'unidentified' ) {
+            ( $register_id, $key ) = ( $1, $2 );
+        }
+        else {
+            next;
+        }
+
+        my $value = $params->{$name} // '';
+        next if $value eq ( $params->{"orig|$name"} // '' );
+        $value =~ s/[<>&"'\x00-\x1F\x7F]//g;
+        $changed++;
+
+        if ( !defined $key ) {
+            length $value ? ( $mappings->{$register_id} = $value ) : delete $mappings->{$register_id};
+        }
+        elsif ( length $value ) {
+            $overrides->{$key}{$register_id} = $value;
+        }
+        elsif ( $overrides->{$key} ) {
+            delete $overrides->{$key}{$register_id};
+            delete $overrides->{$key} unless %{ $overrides->{$key} };
+        }
+    }
+
+    return $changed;
+}
+
 # Find (or create) the record a report belongs to
 sub _pc_for {
     my ( $records, $overrides, $report ) = @_;
