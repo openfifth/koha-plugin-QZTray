@@ -74,6 +74,25 @@ subtest 'view' => sub {
     is_deeply( $three->{pcs}, [] );
 };
 
+subtest 'a PC with only unsupported printers is a problem' => sub {
+    my %records;
+    for my $pc ( [ none => ['Fax'] ], [ some => [ 'Fax', 'Till' ] ], [ empty => [] ] ) {
+        f( 'record_report', \%records, {},
+            { %at, pc_id => '', hostname => $pc->[0], qz_version => '2.2.4', printers => $pc->[1], now => $now } );
+    }
+    my $view = f(
+        'build_view',
+        records      => \%records,
+        overrides    => {},
+        mappings     => {},
+        registers    => [ { branch_code => 'CPL', id => 1, name => 'Desk' } ],
+        is_supported => sub { $_[0] ne 'Fax' },
+        now          => $now,
+    );
+    my %problem = map { $_->{key} => $_->{problem} } @{ $view->[0]{registers}[0]{pcs} };
+    is_deeply( \%problem, { none => 1, some => 0, empty => 0 } );
+};
+
 subtest 'apply_changes only applies what the admin changed' => sub {
     my $m = { 1 => 'Till saved' };
     my $o = { till1 => { 1 => 'Till picked' } };

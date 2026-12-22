@@ -12,6 +12,10 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+### Fixed
+
+- "Only show problems" on the Tills tab now includes PCs where printers were found but none are supported.
+
 ## [1.5.2] - 2026-12-22
 
 ### Added

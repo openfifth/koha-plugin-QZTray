@@ -297,7 +297,7 @@ sub _pc_view {
         hostname    => $hostname,
         pc_ids      => \@pc_ids,
         status      => $status,
-        problem     => $PROBLEM{$status} ? 1 : 0,
+        problem     => $PROBLEM{$status} || ( @unsupported && !@supported ) ? 1 : 0,
         qz_version  => $seen ? $seen->{qz_version} // '' : '',
         saved       => $saved // '',
         options     => _options( \@current, $saved // '' ),
