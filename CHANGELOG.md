@@ -12,6 +12,8 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-22
+
 ### Added
 
 - An on-screen notice on PCs running QZ Tray older than 2.2.2, asking for it to be updated. "Remind me tomorrow" hides it for the rest of the day.
@@ -137,7 +139,8 @@ along with the comparison links — do not edit the heading or the links by hand
 - Debug mode for troubleshooting
 - Integration with Koha POS payment workflows
 
-[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.2.4...v1.3.0
 [1.2.4]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.2.2...v1.2.3
