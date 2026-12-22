@@ -12,6 +12,10 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+### Added
+
+- Support for the Epson TM-T88IV receipt printer.
+
 ## [1.5.1] - 2026-12-22
 
 ### Security

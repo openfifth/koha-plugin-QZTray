@@ -1,5 +1,5 @@
 use Modern::Perl;
-use Test::More tests => 11;
+use Test::More tests => 12;
 use Test::MockModule;
 use Test::MockObject;
 use JSON::MaybeXS qw(decode_json encode_json);
@@ -201,4 +201,15 @@ subtest 'every API route needs a staff login' => sub {
 subtest 'nothing left that calls removed code' => sub {
     plan tests => 1;
     ok( !$plugin->can('_log_connection_failure') );
+};
+
+subtest 'Epson TM-T88 models' => sub {
+    plan tests => 5;
+
+    ok( $plugin->_is_supported_printer('EPSON TM-T88IV Receipt'), 'T88IV is supported' );
+    ok( $plugin->_is_supported_printer('Epson TM-T88IV Receipt (Copy 1)'), 'whatever the case or copy number' );
+    is_deeply( $plugin->_get_printer_drawer_code('EPSON TM-T88IV Receipt')->{bytes},
+        [ 27, 112, 48, 55, 121 ], 'with the same drawer command as the T88V' );
+    is( $plugin->_get_printer_drawer_code('EPSON TM-T88IV Receipt')->{description}, 'Epson TM-T88IV', 'under its own name' );
+    is( $plugin->_get_printer_drawer_code('EPSON TM-T88V Receipt')->{description},  'Epson TM-T88V',  'the V is unchanged' );
 };

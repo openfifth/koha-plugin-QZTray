@@ -91,6 +91,11 @@ our $PRINTER_DRAWER_CODES = {
     },
 
     # Epson printers
+    'Epson TM-T88IV' => {
+        code => 'ESC_p_0_55_y',
+        bytes => [27, 112, 48, 55, 121],
+        description => 'Epson TM-T88IV'
+    },
     'Epson TM-T88V' => {
         code => 'ESC_p_0_55_y',
         bytes => [27, 112, 48, 55, 121],
