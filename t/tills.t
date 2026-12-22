@@ -1,0 +1,60 @@
+use Modern::Perl;
+use Test::More;
+my $dir = $ENV{KOHA_PLUGIN_DIR} || '.';
+unshift @INC, $dir;
+require_ok('Koha::Plugin::Com::OpenFifth::QZTray::Tills');
+my $T = 'Koha::Plugin::Com::OpenFifth::QZTray::Tills';
+sub f { my $n = shift; no strict 'refs'; return &{"${T}::$n"}(@_) }
+
+my $id  = 'a3f2a3f2a3f2a3f2';
+my %at  = ( branch => 'CPL', register_id => 1, pc_id => $id );
+my $now = 1_000_000_000;
+
+subtest 'a named PC stays one row when it cannot connect' => sub {
+    my ( $r, $o ) = ( {}, {} );
+    is( f( 'record_report', $r, $o, { %at, hostname => 'TILL1', qz_version => '2.2.4', printers => ['Fax'], now => $now } ), 'till1' );
+    is( f( 'record_failure', $r, $o, { %at, category => 'connection', error_message => 'x', now => $now + 5 } ), 'till1' );
+    is_deeply( [ keys %{ $r->{CPL}{1} } ], ['till1'] );
+    is( f( 'status', $r->{CPL}{1}{till1}, $now + 6 ), 'cannot_connect' );
+    f( 'record_report', $r, $o, { %at, hostname => 'till1', qz_version => '2.2.4', printers => [], now => $now + 10 } );
+    is( f( 'status', $r->{CPL}{1}{till1}, $now + 11 ), 'connected' );
+};
+
+subtest 'unnamed row merges into the hostname row with its choice' => sub {
+    my ( $r, $o ) = ( {}, { "browser-$id" => { 1 => 'Printer A' } } );
+    is( f( 'record_report', $r, $o, { %at, qz_version => '2.2.1', printers => ['Printer A'], now => $now } ), "browser-$id" );
+    is( f( 'status', $r->{CPL}{1}{"browser-$id"}, $now ), 'update_qz' );
+    f( 'record_report', $r, $o, { %at, hostname => 'till1', qz_version => '2.2.4', printers => ['Printer A'], now => $now + 1 } );
+    is_deeply( [ keys %{ $r->{CPL}{1} } ], ['till1'] );
+    is_deeply( $o, { till1 => { 1 => 'Printer A' } } );
+    is( $r->{CPL}{1}{till1}{printers}{'Printer A'}{first_seen}, $now );
+};
+
+subtest 'an existing hostname choice wins over the browser one' => sub {
+    my ( $r, $o ) = ( {}, { "browser-$id" => { 1 => 'Old' }, till1 => { 1 => 'Kept' } } );
+    f( 'record_report', $r, $o, { %at, printers => [], now => $now } );
+    f( 'record_report', $r, $o, { %at, hostname => 'till1', printers => [], now => $now } );
+    is_deeply( $o, { till1 => { 1 => 'Kept' } } );
+};
+
+subtest 'no ID, bad values, no register' => sub {
+    my ( $r, $o ) = ( {}, {} );
+    is( f( 'record_failure', $r, $o, { branch => 'CPL', register_id => 1, pc_id => '<x>', category => 'connection', now => $now } ), 'unidentified' );
+    is( f( 'clean_pc_id', 'short' ), '' );
+    is( f( 'clean_version', '<b>' ), '' );
+    f( 'record_report', $r, $o, { branch => 'CPL', register_id => '', pc_id => $id, printers => 'junk', now => $now } );
+    ok( $r->{CPL}{none}{"browser-$id"} );
+};
+
+subtest 'drawer errors age out, old PCs are pruned' => sub {
+    my ( $r, $o ) = ( {}, {} );
+    f( 'record_report', $r, $o, { %at, qz_version => '2.2.4', printers => [], now => $now } );
+    f( 'record_failure', $r, $o, { %at, category => 'drawer', now => $now } );
+    my $pc = $r->{CPL}{1}{"browser-$id"};
+    is( f( 'status', $pc, $now + 86_400 ),     'drawer_error' );
+    is( f( 'status', $pc, $now + 8 * 86_400 ), 'connected' );
+    f( 'prune', $r, $now + 31 * 86_400 );
+    is_deeply( $r, {} );
+};
+
+done_testing;
