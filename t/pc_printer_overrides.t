@@ -1,5 +1,5 @@
 use Modern::Perl;
-use Test::More tests => 12;
+use Test::More tests => 13;
 use Test::MockModule;
 use Test::MockObject;
 use JSON::MaybeXS qw(decode_json encode_json);
@@ -205,13 +205,28 @@ subtest 'nothing left that calls removed code' => sub {
 
 subtest 'Epson TM-T88 models' => sub {
     my @models = ( '', 'II', 'III', 'IV', 'V', 'VI', 'VII' );
-    plan tests => @models + 3;
+    plan tests => @models + 1;
 
     for my $model (@models) {
         my $code = $plugin->_get_printer_drawer_code("EPSON TM-T88$model Receipt");
         is_deeply( $code && $code->{bytes}, [ 27, 112, 48, 55, 121 ], "TM-T88$model opens the drawer" );
     }
     ok( $plugin->_is_supported_printer('Epson TM-T88III Receipt (Copy 1)'), 'whatever the case or copy number' );
-    ok( !$plugin->_is_supported_printer('EPSON TM-T20III Receipt'),       'other Epson series are not included' );
-    ok( !$plugin->_is_supported_printer('EPSON TM-T(203dpi) Receipt6'),   'nor names that give no model' );
+};
+
+subtest 'other Epson printers' => sub {
+    my @names = (
+        ( map { "EPSON TM-H6000$_ Receipt" } '', 'II', 'III', 'IV', 'V', 'VI' ),
+        'EPSON TM-H6000IV Slip',
+        ( map { "EPSON TM-T20$_ Receipt" } '', 'II', 'III', 'IV', 'X' ),
+        'EPSON TM-T(180dpi) Receipt6',
+        'EPSON TM-T(203dpi) Receipt6',
+    );
+    plan tests => @names + 1;
+
+    for my $name (@names) {
+        my $code = $plugin->_get_printer_drawer_code($name);
+        is_deeply( $code && $code->{bytes}, [ 27, 112, 48, 55, 121 ], "$name opens the drawer" );
+    }
+    ok( !$plugin->_is_supported_printer('EPSON TM-U220 Receipt'), 'models not listed are still unsupported' );
 };

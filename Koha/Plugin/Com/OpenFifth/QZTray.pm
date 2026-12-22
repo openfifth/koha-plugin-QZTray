@@ -97,6 +97,28 @@ our $PRINTER_DRAWER_CODES = {
         bytes => [27, 112, 48, 55, 121],
         description => 'Epson TM-T88 series'
     },
+    # As for the TM-T88, one entry per series. Receipt and Slip queues both match
+    'Epson TM-H6000' => {
+        code => 'ESC_p_0_55_y',
+        bytes => [27, 112, 48, 55, 121],
+        description => 'Epson TM-H6000 series'
+    },
+    'Epson TM-T20' => {
+        code => 'ESC_p_0_55_y',
+        bytes => [27, 112, 48, 55, 121],
+        description => 'Epson TM-T20 series'
+    },
+    # Epson's driver names these by resolution rather than model
+    'Epson TM-T(180dpi)' => {
+        code => 'ESC_p_0_55_y',
+        bytes => [27, 112, 48, 55, 121],
+        description => 'Epson TM-T (180dpi)'
+    },
+    'Epson TM-T(203dpi)' => {
+        code => 'ESC_p_0_55_y',
+        bytes => [27, 112, 48, 55, 121],
+        description => 'Epson TM-T (203dpi)'
+    },
 
     # Metapace printers
     'Metapace T' => {

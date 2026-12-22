@@ -12,6 +12,10 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+### Added
+
+- Support for the Epson TM-H6000 series (receipt and slip), the TM-T20 series, and printers named TM-T(180dpi) or TM-T(203dpi).
+
 ### Fixed
 
 - "Only show problems" on the Tills tab now includes PCs where printers were found but none are supported.
