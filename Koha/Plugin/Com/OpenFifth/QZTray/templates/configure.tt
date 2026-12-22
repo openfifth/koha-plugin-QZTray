@@ -35,6 +35,13 @@
 [% END #/ WRAPPER sub-header.inc %]
 
 [%# Status of a till, as shown in the list %]
+[% SET status_class = {
+    cannot_connect => 'text-bg-danger badge-danger',
+    update_qz      => 'text-bg-warning badge-warning',
+    drawer_error   => 'text-bg-warning badge-warning',
+    connected      => 'text-bg-success badge-success',
+    not_seen       => 'text-bg-secondary badge-secondary'
+} %]
 [% SET status_label = {
     cannot_connect => "Can't connect",
     update_qz      => 'Update QZ Tray',
@@ -44,24 +51,9 @@
 } %]
 
 <style>
-    .qz-tabs { border-bottom: 1px solid #ccc; margin: 1em 0; }
-    .qz-tab { background: none; border: 0; border-bottom: 3px solid transparent; padding: .5em 1.2em; font-size: 1.1em; }
-    .qz-tab-active { border-bottom-color: #408540; font-weight: bold; }
     .qz-filter { display: flex; gap: 1.5em; align-items: center; flex-wrap: wrap; margin-bottom: 1em; }
-    .qz-register { margin: 0 0 1.5em; }
-    .qz-register h4 { display: flex; gap: 1.5em; align-items: center; flex-wrap: wrap; font-size: 1.05em; }
-    .qz-register h4 label { font-weight: normal; margin: 0; }
-    .qz-register table { width: 100%; table-layout: fixed; }
     .qz-register select { max-width: 100%; }
-    .qz-status { display: inline-block; padding: 0 .6em; border-radius: 1em; white-space: nowrap; }
-    .qz-cannot_connect { background: #f8d7da; color: #842029; }
-    .qz-update_qz, .qz-drawer_error { background: #fff3cd; color: #664d03; }
-    .qz-connected { background: #d1e7dd; color: #0f5132; }
-    .qz-not_seen { background: #e9ecef; color: #41464b; }
-    .qz-this-pc { display: inline-block; margin-left: .5em; padding: 0 .5em; border: 1px solid #408540; border-radius: 1em; font-size: .85em; }
     .qz-this-pc[hidden] { display: none; }
-    dialog.qz-details { width: min(40em, 95vw); max-height: 85vh; overflow: auto; border: 1px solid #999; border-radius: 6px; text-align: left; white-space: normal; }
-    dialog.qz-details::backdrop { background: rgba(0, 0, 0, .4); }
 </style>
 
 <div class="main container-fluid">
@@ -110,15 +102,22 @@
                         </a>
                     </div>
 
-                    <div class="qz-tabs" role="tablist">
-                        <button type="button" class="qz-tab qz-tab-active" data-tab="tills" role="tab">Tills</button>
-                        <button type="button" class="qz-tab" data-tab="settings" role="tab">Settings</button>
-                    </div>
-
-                    <div data-panel="tills">
+                    <div class="toptabs">
+                        <ul class="nav nav-tabs" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <a class="nav-link active" href="#tills_panel" id="tills-tab" data-tabname="tills" role="tab" aria-controls="tills_panel"
+                                   data-toggle="tab" data-bs-toggle="tab" data-target="#tills_panel" data-bs-target="#tills_panel">Tills</a>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <a class="nav-link" href="#settings_panel" id="settings-tab" data-tabname="settings" role="tab" aria-controls="settings_panel"
+                                   data-toggle="tab" data-bs-toggle="tab" data-target="#settings_panel" data-bs-target="#settings_panel">Settings</a>
+                            </li>
+                        </ul>
+                    <div class="tab-content">
+                    <div class="tab-pane show active" id="tills_panel" role="tabpanel" aria-labelledby="tills-tab">
                         [% IF !collect %]
                             <div class="alert alert-info">
-                                Tills are not reporting. Turn on <a href="#settings">Collect till information</a>
+                                Tills are not reporting. Turn on <a href="#settings_panel" data-goto="settings-tab">Collect till information</a>
                                 to see which PCs use each register, their printers and any problems.
                             </div>
                         [% END %]
@@ -135,25 +134,24 @@
                         [% n = 0 %]
                         [% FOREACH branch IN tills %]
                         <section data-branch-block>
-                            <h3>[% branch.name | html %]</h3>
+                            <h2>[% branch.name | html %]</h2>
                             [% FOREACH register IN branch.registers %]
-                            <div class="qz-register" data-register-block>
-                                <h4>
-                                    <span>[% register.name | html %]</span>
-                                    [% IF register.id != 'none' %]
-                                    <label>Default for this register:
-                                        <select name="default|[% register.id | html %]">
-                                            <option value="">None</option>
-                                            [% FOREACH o IN register.default_options %]
-                                            <option value="[% o.name | html %]"[% IF o.name == register.default %] selected="selected"[% END %]>[% o.name | html %][% IF o.missing %] (not found on any PC)[% END %]</option>
-                                            [% END %]
-                                        </select>
-                                    </label>
+                            <div class="page-section qz-register" data-register-block>
+                                <h3>[% register.name | html %]</h3>
+                                [% IF register.id != 'none' %]
+                                <p>
+                                    <label for="qz-default-[% register.id | html %]">Default for this register:</label>
+                                    <select id="qz-default-[% register.id | html %]" name="default|[% register.id | html %]">
+                                        <option value="">None</option>
+                                        [% FOREACH o IN register.default_options %]
+                                        <option value="[% o.name | html %]"[% IF o.name == register.default %] selected="selected"[% END %]>[% o.name | html %][% IF o.missing %] (not found on any PC)[% END %]</option>
+                                        [% END %]
+                                    </select>
                                     <input type="hidden" name="orig|default|[% register.id | html %]" value="[% register.default | html %]" />
-                                    [% END %]
-                                </h4>
+                                </p>
+                                [% END %]
 
-                                <table class="table table-sm table-striped">
+                                <table class="table table-bordered table-striped">
                                     <thead>
                                         <tr>
                                             <th style="width: 22%">PC</th>
@@ -170,8 +168,8 @@
                                         [% search = [ branch.name, register.name, pc.label, pc.saved, register.default ] %]
                                         [% FOREACH p IN pc.supported; search.push(p.name); END %]
                                         <tr data-row data-problem="[% pc.problem %]" data-pc-ids="[% pc.pc_ids.join(' ') | html %]" data-search="[% search.join(' ') | html %]">
-                                            <td>[% pc.label | html %]<span class="qz-this-pc" hidden>This PC</span></td>
-                                            <td><span class="qz-status qz-[% pc.status | html %]">[% status_label.${pc.status} | html %]</span></td>
+                                            <td>[% pc.label | html %]<span class="badge text-bg-info badge-info qz-this-pc" hidden>This PC</span></td>
+                                            <td><span class="badge [% status_class.${pc.status} | html %]">[% status_label.${pc.status} | html %]</span></td>
                                             <td>
                                                 [% IF pc.key != 'unidentified' && register.id != 'none' %]
                                                 <select name="pc|[% register.id | html %]|[% pc.key | html %]">
@@ -186,27 +184,134 @@
                                             <td>[% pc.qz_version || '-' | html %]</td>
                                             <td>[% pc.last_seen_formatted || '-' | html %]</td>
                                             <td>
-                                                <button type="button" class="btn btn-default btn-sm" data-details="qz-pc-[% n %]">Details</button>
-                                                <dialog class="qz-details" id="qz-pc-[% n %]">
-                                                    <h4>[% pc.label | html %] &mdash; [% branch.name | html %], [% register.name | html %]</h4>
+                                                <button type="button" class="btn btn-default btn-sm" data-toggle="modal" data-bs-toggle="modal" data-target="#qz-pc-[% n %]" data-bs-target="#qz-pc-[% n %]">
+                                                    <i class="fa fa-eye"></i> Details
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    [% END %]
+                                    [% IF !register.pcs.size %]
+                                        [% search = [ branch.name, register.name, register.default ] %]
+                                        <tr data-row data-problem="0" data-search="[% search.join(' ') | html %]">
+                                            <td colspan="6" class="text-muted">No PCs seen yet</td>
+                                        </tr>
+                                    [% END %]
+                                    </tbody>
+                                </table>
+                            </div>
+                            [% END %]
+                        </section>
+                        [% END %]
+                    </div> <!-- /#tills_panel -->
+
+                    <div class="tab-pane" id="settings_panel" role="tabpanel" aria-labelledby="settings-tab">
+                        <div class="page-section">
+                            <fieldset class="rows">
+                                <legend>Options</legend>
+                                <ol>
+                                    <li>
+                                        <label for="collect_till_information">Collect till information: </label>
+                                        <input type="checkbox" id="collect_till_information" name="collect_till_information" value="1" [% IF collect %]checked="checked"[% END %] />
+                                        <div class="hint">Tills report their printers, QZ Tray version and any failures. This fills the Tills tab.</div>
+                                    </li>
+                                    <li>
+                                        <label for="auto_submit_after_drawer">Auto-submit after drawer opens: </label>
+                                        <input type="checkbox" id="auto_submit_after_drawer" name="auto_submit_after_drawer" value="1" [% IF auto_submit_after_drawer %]checked="checked"[% END %] />
+                                        <div class="hint">Otherwise staff click the confirmation button again after the drawer opens.</div>
+                                    </li>
+                                    <li>
+                                        <label for="auto_remember_pc_printer">Remember printers automatically: </label>
+                                        <input type="checkbox" id="auto_remember_pc_printer" name="auto_remember_pc_printer" value="1" [% IF auto_remember_pc_printer %]checked="checked"[% END %] />
+                                        <div class="hint">Lets a till save a choice for its PC by itself when it has exactly one supported printer. Choices made on this page always apply.</div>
+                                    </li>
+                                    <li>
+                                        <label for="availability_timeout_ms">Connection timeout (ms): </label>
+                                        <input type="number" id="availability_timeout_ms" name="availability_timeout_ms" value="[% availability_timeout_ms | html %]" min="500" max="30000" step="100" />
+                                        <div class="hint">How long to wait for QZ Tray before warning "No till connected" (500&ndash;30000, default 1500). Increase it where QZ Tray shows an "Allow" prompt on first connection.</div>
+                                    </li>
+                                    <li>
+                                        <label for="debug_mode">Debug logging: </label>
+                                        <input type="checkbox" id="debug_mode" name="debug_mode" value="1" [% IF debug_mode %]checked="checked"[% END %] />
+                                        <div class="hint">Writes detail to the browser console. For troubleshooting.</div>
+                                    </li>
+                                </ol>
+                            </fieldset>
+
+                            <fieldset class="rows">
+                                <legend>Certificate</legend>
+                                <p class="hint">Without a certificate QZ Tray asks staff to allow each connection. Upload one for silent operation.</p>
+                                [% IF !openssl_available %]
+                                    <div class="alert alert-info">Certificate uploads are disabled because required server libraries are not installed.</div>
+                                [% END %]
+                                <ol>
+                                    <li>
+                                        <label for="certificate_upload">Certificate file: </label>
+                                        <input type="file" name="certificate_upload" id="certificate_upload" accept=".pem,.crt,.txt" [% IF !openssl_available %]disabled="disabled"[% END %] />
+                                        <div class="hint">
+                                            [% IF certificate_file %]
+                                                A certificate is stored, encrypted.
+                                                [% IF certificate_upload_date %]Uploaded [% certificate_upload_date | $KohaDates %].[% END %]
+                                                [% IF certificate_expiry_date %]Expires [% certificate_expiry_date | $KohaDates %].[% END %]
+                                                [% IF certificate_expired %]<span class="badge text-bg-danger badge-danger">Expired</span>
+                                                [% ELSIF certificate_expires_soon %]<span class="badge text-bg-warning badge-warning">Expires soon</span>[% END %]
+                                            [% ELSE %]
+                                                No certificate uploaded.
+                                            [% END %]
+                                        </div>
+                                    </li>
+                                    <li>
+                                        <label for="private_key_upload">Private key file: </label>
+                                        <input type="file" name="private_key_upload" id="private_key_upload" accept=".pem,.key" [% IF !openssl_available %]disabled="disabled"[% END %] />
+                                        <div class="hint">
+                                            [% IF private_key_file %]
+                                                A private key is stored, encrypted.
+                                                [% IF private_key_upload_date %]Uploaded [% private_key_upload_date | $KohaDates %].[% END %]
+                                            [% ELSE %]
+                                                No private key uploaded.
+                                            [% END %]
+                                        </div>
+                                    </li>
+                                </ol>
+                                [% IF openssl_available %]
+                                <p><button type="submit" name="upload_certificates" value="1" class="btn btn-default"><i class="fa fa-upload"></i> Upload certificate and key</button></p>
+                                [% END %]
+                            </fieldset>
+                        </div>
+                    </div> <!-- /#settings_panel -->
+                    </div> <!-- /.tab-content -->
+                    </div> <!-- /.toptabs -->
+
+                    [% n = 0 %]
+                    [% FOREACH branch IN tills %]
+                    [% FOREACH register IN branch.registers %]
+                    [% FOREACH pc IN register.pcs %]
+                    [% n = n + 1 %]
+                    <div class="modal" id="qz-pc-[% n %]" tabindex="-1" role="dialog" aria-labelledby="qz-pc-[% n %]-title" aria-hidden="true">
+                        <div class="modal-dialog modal-lg">
+                            <div class="modal-content">
+                                <div class="modal-header">
+                                    <h1 class="modal-title" id="qz-pc-[% n %]-title">[% pc.label | html %] &mdash; [% branch.name | html %], [% register.name | html %]</h1>
+                                    <button type="button" class="btn-close" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
                                                     <p>
                                                         QZ Tray: [% pc.qz_version || 'not known' | html %]<br />
                                                         Hostname: [% pc.hostname || 'not known' | html %]<br />
                                                         Browser ID: [% pc.pc_ids.join(', ') || 'none' | html %]
                                                     </p>
 
-                                                    <h5>Supported printers</h5>
+                                                    <h2>Supported printers</h2>
                                                     [% IF pc.supported.size %]
                                                     <ul>[% FOREACH p IN pc.supported %]<li>[% p.name | html %] <small class="text-muted">last seen [% p.last_seen_formatted | html %]</small></li>[% END %]</ul>
                                                     [% ELSE %]<p>None reported.</p>[% END %]
 
                                                     [% IF pc.unsupported.size %]
-                                                    <h5>Unsupported printers</h5>
+                                                    <h2>Unsupported printers</h2>
                                                     <ul>[% FOREACH p IN pc.unsupported %]<li>[% p.name | html %] <small class="text-muted">last seen [% p.last_seen_formatted | html %]</small></li>[% END %]</ul>
                                                     <p class="text-muted">These won't open a drawer. Contact OpenFifth to add support for a model.</p>
                                                     [% END %]
 
-                                                    <h5>Recent failures</h5>
+                                                    <h2>Recent failures</h2>
                                                     [% IF pc.failures.size %]
                                                     [% FOREACH f IN pc.failures %]
                                                     <p>
@@ -223,137 +328,22 @@
                                                     [% END %]
                                                     [% ELSE %]<p>None recorded.</p>[% END %]
 
-                                                    <button type="button" class="btn btn-default" data-close>Close</button>
-                                                    [% IF register.id != 'none' || pc.key != 'unidentified' %]
-                                                    <button type="submit" class="btn btn-warning" name="forget_pc" value="[% branch.code | html %]|[% register.id | html %]|[% pc.key | html %]"
-                                                            data-confirm="Forget this PC? Its history and saved printer on this register are removed.">Forget this PC</button>
-                                                    [% END %]
-                                                </dialog>
-                                            </td>
-                                        </tr>
+                                </div>
+                                <div class="modal-footer">
+                                    [% IF register.id != 'none' || pc.key != 'unidentified' %]
+                                    <button type="submit" class="btn btn-default" name="forget_pc" value="[% branch.code | html %]|[% register.id | html %]|[% pc.key | html %]"
+                                            data-confirm="Forget this PC? Its history and saved printer on this register are removed.">
+                                        <i class="fa fa-trash"></i> Forget this PC
+                                    </button>
                                     [% END %]
-                                    [% IF !register.pcs.size %]
-                                        [% search = [ branch.name, register.name, register.default ] %]
-                                        <tr data-row data-problem="0" data-search="[% search.join(' ') | html %]">
-                                            <td colspan="6" class="text-muted">No PCs seen yet</td>
-                                        </tr>
-                                    [% END %]
-                                    </tbody>
-                                </table>
+                                    <button type="button" class="btn btn-default" data-dismiss="modal" data-bs-dismiss="modal">Close</button>
+                                </div>
                             </div>
-                            [% END %]
-                        </section>
-                        [% END %]
+                        </div>
                     </div>
-
-                    <div data-panel="settings" hidden>
-                    <fieldset>
-                        <legend>Options</legend>
-
-                        <div class="mb-3">
-                            <input type="checkbox" id="collect_till_information" name="collect_till_information" value="1" [% IF collect %]checked="checked"[% END %] />
-                            <label for="collect_till_information">Collect till information</label>
-                            <div class="hint">Tills report their printers, QZ Tray version and any failures. This fills the Tills tab.</div>
-                        </div>
-                        <div class="mb-3">
-                            <input type="checkbox" id="auto_submit_after_drawer" name="auto_submit_after_drawer" value="1" [% IF auto_submit_after_drawer %]checked="checked"[% END %] />
-                            <label for="auto_submit_after_drawer">Auto-submit after drawer opens</label>
-                            <div class="hint">Otherwise staff click the confirmation button again after the drawer opens.</div>
-                        </div>
-                        <div class="mb-3">
-                            <input type="checkbox" id="auto_remember_pc_printer" name="auto_remember_pc_printer" value="1" [% IF auto_remember_pc_printer %]checked="checked"[% END %] />
-                            <label for="auto_remember_pc_printer">Automatically remember the printer for each PC</label>
-                            <div class="hint">Lets a till save a choice by itself when it has exactly one supported printer. Choices made on this page always apply.</div>
-                        </div>
-                        <div class="mb-3">
-                            <label for="availability_timeout_ms">Connection timeout (ms)</label>
-                            <input type="number" id="availability_timeout_ms" name="availability_timeout_ms"
-                                   value="[% availability_timeout_ms | html %]" min="500" max="30000" step="100" />
-                            <div class="hint">How long to wait for QZ Tray before warning "No till connected" (500&ndash;30000, default 1500). Increase it where QZ Tray shows an "Allow" prompt on first connection.</div>
-                        </div>
-                        <div class="mb-3">
-                            <input type="checkbox" id="debug_mode" name="debug_mode" value="1" [% IF debug_mode %]checked="checked"[% END %] />
-                            <label for="debug_mode">Debug logging</label>
-                            <div class="hint">Writes detail to the browser console. For troubleshooting.</div>
-                        </div>
-                    </fieldset>
-
-                    <p class="hint">Without a certificate QZ Tray asks staff to allow each connection. Upload one for silent operation.</p>
-                    <fieldset>
-                        <legend>
-                            Certificate Configuration
-                            [% IF !openssl_available %]
-                                <small class="text-muted">(Disabled - Server Dependencies Missing)</small>
-                            [% END %]
-                        </legend>
-
-                        [% IF !openssl_available %]
-                            <div class="alert alert-info">
-                                <strong>Certificate uploads are disabled</strong> because required server libraries are not installed.
-                                The plugin will work in development mode without certificates, but for production security you should
-                                install the missing dependencies.
-                            </div>
-                        [% END %]
-
-                        <div class="mb-3">
-                            <label for="certificate_upload" class="form-label">Digital Certificate File</label>
-                            <input class="form-control" type="file" name="certificate_upload" id="certificate_upload"
-                                   accept=".pem,.crt,.txt" [% IF !openssl_available %]disabled="disabled"[% END %] />
-                            <div class="form-text">
-                                [% IF !openssl_available %]
-                                    Certificate upload disabled – install server dependencies to enable.
-                                [% ELSIF certificate_file %]
-                                    <span class="badge bg-success">Present</span> Current certificate is securely stored and encrypted.
-                                    [% IF certificate_upload_date %]
-                                        <br><small class="text-muted">Uploaded: [% certificate_upload_date | $KohaDates %]</small>
-                                    [% END %]
-                                    [% IF certificate_expiry_date %]
-                                        <br><small class="text-muted">
-                                            Expires: [% certificate_expiry_date | $KohaDates %]
-                                            [% IF certificate_expires_soon %]
-                                                <span class="badge bg-warning ms-1">Expires Soon</span>
-                                            [% ELSIF certificate_expired %]
-                                                <span class="badge bg-danger ms-1">Expired</span>
-                                            [% END %]
-                                        </small>
-                                    [% END %]
-                                [% ELSE %]
-                                    <span class="badge bg-danger">Not uploaded</span> No certificate currently uploaded.
-                                [% END %]
-                            </div>
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="private_key_upload" class="form-label">Private Key File</label>
-                            <input class="form-control" type="file" name="private_key_upload" id="private_key_upload"
-                                   accept=".pem,.key" [% IF !openssl_available %]disabled="disabled"[% END %] />
-                            <div class="form-text">
-                                [% IF !openssl_available %]
-                                    Private key upload disabled – install server dependencies to enable.
-                                [% ELSIF private_key_file %]
-                                    <span class="badge bg-success">Present</span> Current private key is securely stored and encrypted.
-                                    [% IF private_key_upload_date %]
-                                        <br><small class="text-muted">Uploaded: [% private_key_upload_date | $KohaDates %]</small>
-                                    [% END %]
-                                [% ELSE %]
-                                    <span class="badge bg-danger">Not uploaded</span> No private key currently uploaded.
-                                [% END %]
-                            </div>
-                        </div>
-
-                        [% IF openssl_available %]
-                        <div class="mb-3">
-                            <button type="submit" name="upload_certificates" value="1" class="btn btn-primary">
-                                <i class="fa fa-upload"></i> Upload Certificate & Key
-                            </button>
-                            <small class="form-text text-muted d-block mt-1">
-                                Upload selected certificate and/or private key files. Page will reload to show results.
-                            </small>
-                        </div>
-                        [% END %]
-                    </fieldset>
-
-                    </div>
+                    [% END %]
+                    [% END %]
+                    [% END %]
                 </form>
                 [% END %]
             </main>

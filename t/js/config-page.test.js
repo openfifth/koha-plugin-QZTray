@@ -19,3 +19,29 @@ test('filter: search text and problems only', () => {
     assert.equal(matches(row, '', true), false);
     assert.equal(matches({ text: 'x', problem: true }, '', true), true);
 });
+
+const template = fs.readFileSync(path.join(__dirname, '..', '..', 'Koha', 'Plugin', 'Com', 'OpenFifth', 'QZTray', 'templates', 'configure.tt'), 'utf8');
+
+test('settings page is built from the usual Koha components', () => {
+    for (const markup of ['class="toptabs"', 'class="nav nav-tabs"', 'class="tab-content"', 'class="page-section"',
+        'class="rows"', 'class="modal"', 'modal-header', 'modal-title', 'modal-body', 'modal-footer']) {
+        assert.ok(template.includes(markup), markup);
+    }
+    assert.ok(!template.includes('<dialog'), 'no home-made dialog');
+});
+
+test('tabs and modals work with old and new Bootstrap', () => {
+    for (const attr of ['data-toggle="tab"', 'data-bs-toggle="tab"', 'data-toggle="modal"', 'data-bs-toggle="modal"',
+        'data-dismiss="modal"', 'data-bs-dismiss="modal"']) {
+        assert.ok(template.includes(attr), attr);
+    }
+});
+
+test('the tab named in the address is opened', () => {
+    const clicked = [];
+    const doc = { querySelector: (s) => (s === '.nav-tabs a[href="#settings_panel"]' ? { click: () => clicked.push(s) } : null) };
+    win.QZConfigPage.openTabFromHash(doc, '#settings_panel');
+    win.QZConfigPage.openTabFromHash(doc, '#nonsense"]');
+    win.QZConfigPage.openTabFromHash(doc, '');
+    assert.equal(clicked.length, 1);
+});

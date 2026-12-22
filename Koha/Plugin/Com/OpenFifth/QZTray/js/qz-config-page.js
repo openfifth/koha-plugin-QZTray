@@ -1,7 +1,6 @@
 /**
- * Behaviour of the plugin's settings page: tabs, filtering the list of tills,
- * the details dialogs and marking the PC you are sitting at. Uses no Bootstrap
- * JavaScript, so it behaves the same on every supported Koha version.
+ * Behaviour of the plugin's settings page: filtering the list of tills, marking
+ * the PC you are sitting at, and confirming before a PC is forgotten.
  */
 
 (function(window) {
@@ -19,17 +18,6 @@
 
     function all(root, selector) {
         return Array.prototype.slice.call(root.querySelectorAll(selector));
-    }
-
-    function showTab(name) {
-        all(document, '[data-panel]').forEach(function(panel) {
-            panel.hidden = panel.getAttribute('data-panel') !== name;
-        });
-        all(document, '[data-tab]').forEach(function(tab) {
-            var active = tab.getAttribute('data-tab') === name;
-            tab.className = active ? 'qz-tab qz-tab-active' : 'qz-tab';
-            tab.setAttribute('aria-selected', active ? 'true' : 'false');
-        });
     }
 
     function filter() {
@@ -61,34 +49,38 @@
         });
     }
 
+    /** Reopen the tab named in the address, as after saving from Settings */
+    function openTabFromHash(doc, hash) {
+        if (!/^#[a-z_]+$/.test(hash || '')) {
+            return;
+        }
+        var tab = doc.querySelector('.nav-tabs a[href="' + hash + '"]');
+        if (tab) {
+            tab.click();
+        }
+    }
+
     function init() {
         var form = document.getElementById('qz-config');
         if (!form) {
             return;
         }
 
-        showTab(window.location.hash === '#settings' ? 'settings' : 'tills');
         markThisPc();
+        openTabFromHash(document, window.location.hash);
 
+        // Tabs and modals are Bootstrap's, driven by the markup
         document.addEventListener('click', function(e) {
-            var target = e.target.closest ? e.target.closest('[data-tab],[data-details],[data-close],[data-confirm]') : null;
+            var target = e.target.closest ? e.target.closest('[data-goto],[data-confirm]') : null;
             if (!target) {
                 return;
             }
-            if (target.hasAttribute('data-tab')) {
-                window.location.hash = target.getAttribute('data-tab');
-                showTab(target.getAttribute('data-tab'));
-            } else if (target.hasAttribute('data-details')) {
-                document.getElementById(target.getAttribute('data-details')).showModal();
-            } else if (target.hasAttribute('data-close')) {
-                target.closest('dialog').close();
+            if (target.hasAttribute('data-goto')) {
+                e.preventDefault();
+                document.getElementById(target.getAttribute('data-goto')).click();
             } else if (!window.confirm(target.getAttribute('data-confirm'))) {
                 e.preventDefault();
             }
-        });
-
-        window.addEventListener('hashchange', function() {
-            showTab(window.location.hash === '#settings' ? 'settings' : 'tills');
         });
 
         var search = document.getElementById('qz-search');
@@ -102,7 +94,7 @@
         document.getElementById('qz-problems').addEventListener('change', filter);
     }
 
-    window.QZConfigPage = { matches: matches };
+    window.QZConfigPage = { matches: matches, openTabFromHash: openTabFromHash };
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);
