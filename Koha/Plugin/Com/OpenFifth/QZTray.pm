@@ -729,6 +729,7 @@ window.qzConfig = {
 
 <!-- QZ Tray Integration Modules (loaded in dependency order) -->
 <script type="text/javascript" src="$static_base/js/qz-transaction-lock.js$cache_param"></script>
+<script type="text/javascript" src="$static_base/js/qz-identity.js$cache_param"></script>
 <script type="text/javascript" src="$static_base/js/qz-config.js$cache_param"></script>
 <script type="text/javascript" src="$static_base/js/qz-messaging.js$cache_param"></script>
 <script type="text/javascript" src="$static_base/js/qz-auth.js$cache_param"></script>

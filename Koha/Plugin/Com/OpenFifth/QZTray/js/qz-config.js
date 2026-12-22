@@ -98,9 +98,11 @@
             // Get the actual current register (from form or session)
             var activeRegister = this.getCurrentRegister();
 
-            // A printer remembered for this specific PC wins over the
-            // register-wide setting.
-            var pcPrinter = this.getPcPrinter(hostname, activeRegister);
+            // A printer chosen for this specific PC wins over the register
+            // default. Look under its hostname first, then its browser ID.
+            var id = window.QZIdentity.getId();
+            var pcPrinter = this.getPcPrinter(hostname, activeRegister)
+                || (id ? this.getPcPrinter('browser-' + id, activeRegister) : '');
             if (pcPrinter) {
                 if (window.qzConfig.debugMode) {
                     console.log('QZ Tray Config: PC-specific printer for', hostname, '/ register', activeRegister + ':', pcPrinter);

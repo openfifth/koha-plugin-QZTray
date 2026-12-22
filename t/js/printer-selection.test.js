@@ -41,6 +41,14 @@ function setup(opts) {
         }, opts.config || {})
     };
     win.window = win;
+    const store = Object.assign({}, opts.store);
+    win.localStorage = {
+        getItem: (k) => (k in store ? store[k] : null),
+        setItem: (k, v) => { store[k] = String(v); }
+    };
+    win.crypto = require('node:crypto').webcrypto;
+    win.setTimeout = setTimeout;
+    win.clearTimeout = clearTimeout;
     win.document = { getElementById: () => null, querySelector: () => null };
 
     win.state = { printers: opts.printers || [], def: opts.def || 'Microsoft Print to PDF', hostname: opts.hostname === undefined ? 'PC1' : opts.hostname };
@@ -60,7 +68,7 @@ function setup(opts) {
     win.setTimeout = setTimeout;
     win.clearTimeout = clearTimeout;
     vm.createContext(win);
-    for (const f of ['qz-config.js', 'qz-messaging.js', 'qz-availability.js', 'qz-drawer.js', 'qz-printer-picker.js']) {
+    for (const f of ['qz-identity.js', 'qz-config.js', 'qz-messaging.js', 'qz-availability.js', 'qz-drawer.js', 'qz-printer-picker.js']) {
         vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), win, { filename: f });
     }
 
@@ -187,17 +195,20 @@ test('drawer: a lone supported printer is saved for this PC only when auto-remem
     assert.equal(await drawer._getPrinter(), 'BIXOLON SRP-350plus');
     assert.equal(win.fetchCalls.length, 1);
     assert.match(win.fetchCalls[0].url, /\/set-pc-printer$/);
-    assert.deepEqual(win.fetchCalls[0].body, { hostname: 'pc1', register_id: '5', printer: 'BIXOLON SRP-350plus' });
+    const { pc_id: id, ...body } = win.fetchCalls[0].body;
+    assert.match(id, /^[0-9a-f]{16}$/);
+    assert.deepEqual(body, { hostname: 'pc1', register_id: '5', printer: 'BIXOLON SRP-350plus' });
     assert.equal(config.getPcPrinter('pc1', '5'), 'BIXOLON SRP-350plus', 'in-memory copy updated');
     assert.deepEqual(config.registerMappings, {}, 'the register-wide mapping is never modified');
 });
 
-test('drawer: auto-remember cannot save without a hostname', async () => {
+test('drawer: auto-remember cannot save without a hostname or browser ID', async () => {
     const { drawer, win } = setup({
         printers: ['BIXOLON SRP-350plus'],
         hostname: null,
         config: { autoRememberPcPrinter: 1 }
     });
+    win.localStorage = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } };
     assert.equal(await drawer._getPrinter(), 'BIXOLON SRP-350plus');
     assert.equal(win.fetchCalls.length, 0);
 });
@@ -331,7 +342,7 @@ const bodies = (win, suffix) => win.fetchCalls.filter((c) => c.url.endsWith(suff
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 function diagnosticsSetup(extra) {
-    const s = setup(Object.assign({ config: { debugMode: true } }, extra));
+    const s = setup(Object.assign({ config: { collectTillInfo: 1 } }, extra));
     s.win.console = { log() {}, warn() {}, error() {} };
     s.win.navigator = { userAgent: 'test' };
     s.win.location = { pathname: '/pos/pay.pl' };
@@ -362,6 +373,7 @@ test('failure diagnostics include the QZ Tray version when connected', async () 
     availability.logDiagnostic({ category: 'drawer', error: new Error('x') });
     await settle();
     assert.equal(bodies(win, '/log-connection')[0].qz_version, '2.2.1');
+    assert.match(bodies(win, '/log-connection')[0].pc_id, /^[0-9a-f]{16}$/);
 
     win.qz.websocket.isActive = () => false;
     availability.logDiagnostic({ category: 'connection', error: new Error('x') });
@@ -397,6 +409,7 @@ for (const [version, hostname] of [['2.2.4', 'pc1'], ['2.2.1', undefined]]) {
         const sent = bodies(win, '/log-printer')[0];
         assert.equal(sent.qz_version, version);
         assert.equal(sent.hostname, hostname);
+        assert.match(sent.pc_id, /^[0-9a-f]{16}$/);
         assert.equal(JSON.stringify(sent.printers), '["Fax"]');
     });
 }
@@ -480,3 +493,57 @@ for (const [version, shown] of [['2.1.0', true], ['2.2.1', true], ['2.2.2', fals
         assert.equal(document.main.children.length, shown ? 1 : 0);
     });
 }
+
+/* PC identity */
+
+test('identity: stable ID, empty when storage is blocked', () => {
+    const { win } = setup();
+    const id = win.QZIdentity.getId();
+    assert.match(id, /^[0-9a-f]{16}$/);
+    assert.equal(win.QZIdentity.getId(), id);
+    win.localStorage = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } };
+    assert.equal(win.QZIdentity.getId(), '');
+    assert.equal('pc_id' in win.QZIdentity.report({}), false);
+});
+
+test('lookup order: hostname, then browser ID, then register default', () => {
+    const { config } = setup({
+        store: { qzPcId: 'a3f2a3f2a3f2a3f2' },
+        config: { registerMappings: { 5: 'Default' }, pcPrinterOverrides: {
+            pc1: { 5: 'By host' }, 'browser-a3f2a3f2a3f2a3f2': { 5: 'By ID' } } }
+    });
+    assert.equal(config.getPrinter('PC1'), 'By host');
+    assert.equal(config.getPrinter(''), 'By ID');
+    delete config.pcPrinterOverrides['browser-a3f2a3f2a3f2a3f2'];
+    assert.equal(config.getPrinter(''), 'Default');
+});
+
+test('a PC with no hostname can remember a printer', async () => {
+    const { drawer, win } = setup({ store: { qzPcId: 'a3f2a3f2a3f2a3f2' }, hostname: null, printers: ['Bixolon SRP-350'], config: { autoRememberPcPrinter: 1 } });
+    await drawer._getPrinter();
+    assert.equal(win.fetchCalls.at(-1).body.pc_id, 'a3f2a3f2a3f2a3f2');
+});
+
+test('blocked storage does not stop the drawer', async () => {
+    const { drawer, win } = setup({ printers: ['Bixolon SRP-350'] });
+    win.localStorage = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } };
+    assert.equal(await drawer._getPrinter(), 'Bixolon SRP-350');
+});
+
+test('the last known hostname is reused when it cannot be looked up', async () => {
+    const { drawer, win } = setup();
+    assert.equal(await drawer._getHostname(), 'pc1');
+    drawer._hostname = '';
+    win.qz.networking.hostname = async () => { throw new Error('nope'); };
+    assert.equal(await drawer._getHostname(), 'pc1');
+    drawer._hostname = '';
+    win.state.version = '2.2.1';
+    assert.equal(await drawer._getHostname(), 'pc1');
+});
+
+test('a PC with no printers still reports that it connected', async () => {
+    const { win, availability, drawer, config } = diagnosticsSetup({ printers: [] });
+    loadIntegration(win, availability, drawer, config).discoverPrinters();
+    await settle();
+    assert.equal(JSON.stringify(bodies(win, '/log-printer')[0].printers), '[]');
+});

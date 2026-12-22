@@ -191,14 +191,14 @@
          * Report a QZ Tray diagnostic failure to the server for fleet-wide
          * visibility. Handles both connection-probe failures and drawer-
          * operation failures via the `category` field. Only fires when
-         * discovery or debug mode is enabled, so an admin can turn it on
+         * till information is being collected, so an admin can turn it on
          * centrally and see which tills are failing (and why) without touching
          * each machine. Fire-and-forget: never blocks or breaks the caller.
          *
          * opts: { category, failureType, error, timeoutMs, printer }
          */
         logDiagnostic: function(opts) {
-            if (!window.qzConfig.discoveryMode && !window.qzConfig.debugMode) {
+            if (!window.qzConfig.collectTillInfo) {
                 return;
             }
 
@@ -230,6 +230,7 @@
                     payload.secure_context = window.isSecureContext;
                 }
 
+                window.QZIdentity.report(payload);
                 var url = this.config.getApiUrl('/log-connection');
                 this.getQZVersion().then(function(version) {
                     if (version) {

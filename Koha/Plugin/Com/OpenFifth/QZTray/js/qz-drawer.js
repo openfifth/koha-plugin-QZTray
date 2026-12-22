@@ -245,7 +245,8 @@
                 .then(function(host) {
                     clearTimeout(timer);
                     self._hostname = self.config.normaliseHostname(host);
-                    return self._hostname;
+                    window.QZIdentity.setHostname(self._hostname);
+                    return self._hostname || window.QZIdentity.getHostname();
                 })
                 .catch(function(err) {
                     clearTimeout(timer);
@@ -257,7 +258,7 @@
                         failureType: 'error',
                         error: err
                     });
-                    return '';
+                    return window.QZIdentity.getHostname();
                 });
         },
 
@@ -410,19 +411,25 @@
             return qz.printers.getDefault();
         },
 
+        // What a choice made at this PC is filed under
+        _pcKey: function() {
+            var hostname = this._hostname || window.QZIdentity.getHostname();
+            var id = window.QZIdentity.getId();
+            return hostname || (id ? 'browser-' + id : '');
+        },
+
         _rememberInMemory: function(printer) {
-            this.config.setPcPrinter(this._hostname, this.config.getCurrentRegister(), printer);
+            this.config.setPcPrinter(this._pcKey(), this.config.getCurrentRegister(), printer);
         },
 
         /**
-         * Persist a printer choice for THIS PC (keyed by hostname) and the
-         * current register. Never changes the register-wide setting.
+         * Persist a printer choice for THIS PC (keyed by hostname, else browser
+         * ID) and the current register. Never changes the register-wide setting.
          * Fire-and-forget.
          */
         _savePcPrinter: function(printer) {
             var registerId = this.config.getCurrentRegister ? this.config.getCurrentRegister() : '';
-            var hostname = this._hostname;
-            if (!registerId || !hostname || !printer) {
+            if (!registerId || !this._pcKey() || !printer) {
                 return; // Nothing to persist without a register and PC identity
             }
 
@@ -436,7 +443,7 @@
                         'Accept': 'application/json'
                     },
                     credentials: 'same-origin',
-                    body: JSON.stringify({ hostname: hostname, register_id: String(registerId), printer: printer })
+                    body: JSON.stringify(window.QZIdentity.report({ register_id: String(registerId), printer: printer }))
                 }).then(function(response) {
                     if (window.qzConfig.debugMode && response.ok) {
                         console.log('QZ Tray: Saved PC printer:', printer);

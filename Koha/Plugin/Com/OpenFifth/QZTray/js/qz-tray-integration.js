@@ -9,6 +9,7 @@
 
     // Ensure all required modules are available
     if (typeof QZTransactionLock === 'undefined' ||
+        typeof QZIdentity === 'undefined' ||
         typeof QZConfig === 'undefined' ||
         typeof QZMessaging === 'undefined' ||
         typeof QZAuth === 'undefined' ||
@@ -99,7 +100,7 @@
                         this.checkQZVersion();
 
                         // Discover and log printers if discovery mode or debug mode is enabled
-                        if (window.qzConfig.discoveryMode || window.qzConfig.debugMode) {
+                        if (window.qzConfig.collectTillInfo) {
                             this.discoverPrinters();
                         }
                     } else {
@@ -186,7 +187,7 @@
          * Discover all available printers and log to server (discovery mode or debug mode)
          */
         discoverPrinters: function() {
-            if (!window.qzConfig.discoveryMode && !window.qzConfig.debugMode) {
+            if (!window.qzConfig.collectTillInfo) {
                 return;
             }
 
@@ -217,7 +218,7 @@
                     self.availability.getQZVersion(),
                     self.drawer._getHostname()
                 ]).then(function(info) {
-                    self._logDiscoveredPrinters(printers, info[0], info[1]);
+                    self._logDiscoveredPrinters(printers, info[0]);
                 });
                 // Leave the socket open for drawer operations.
             }).catch(function(error) {
@@ -230,8 +231,8 @@
         /**
          * Log discovered printers to server (internal method)
          */
-        _logDiscoveredPrinters: function(printers, qzVersion, hostname) {
-            if ((!window.qzConfig.discoveryMode && !window.qzConfig.debugMode) || !printers || printers.length === 0) {
+        _logDiscoveredPrinters: function(printers, qzVersion) {
+            if (!window.qzConfig.collectTillInfo) {
                 return;
             }
 
@@ -245,13 +246,12 @@
                     'Accept': 'application/json'
                 },
                 credentials: 'same-origin',
-                body: JSON.stringify({
-                    printers: printers,
+                body: JSON.stringify(window.QZIdentity.report({
+                    printers: [].concat(printers || []),
                     qz_version: qzVersion || undefined,
-                    hostname: hostname || undefined,
                     register_id: registerid || '',
                     page_url: window.location.pathname || 'unknown'
-                })
+                }))
             }).then(function(response) {
                 if (window.qzConfig.debugMode && response.ok) {
                     console.log('QZ Tray: Printer discovery logged successfully');
