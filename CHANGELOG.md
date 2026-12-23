@@ -12,6 +12,8 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-23
+
 ### Added
 
 - Support for the Epson TM-H6000 series (receipt and slip), the TM-T20, TM-T70, TM-T81, TM-T82, TM-T83, TM-m30 and TM-m50 series, and printers named TM-T(180dpi) or TM-T(203dpi).
@@ -189,7 +191,8 @@ along with the comparison links — do not edit the heading or the links by hand
 - Debug mode for troubleshooting
 - Integration with Koha POS payment workflows
 
-[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.5.2...HEAD
+[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.5.2...v1.6.0
 [1.5.2]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.4.0...v1.5.0
