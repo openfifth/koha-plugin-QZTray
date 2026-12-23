@@ -12,6 +12,8 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-23
+
 ### Fixed
 
 - A Point of sale with a zero total no longer opens the drawer or submits.
@@ -233,7 +235,8 @@ along with the comparison links — do not edit the heading or the links by hand
 - Debug mode for troubleshooting
 - Integration with Koha POS payment workflows
 
-[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.5.2...v1.6.0
