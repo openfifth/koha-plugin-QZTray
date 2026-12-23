@@ -21,6 +21,7 @@ use Modern::Perl;
 
 use base qw(Koha::Plugins::Base);
 
+use C4::Auth ();
 use C4::Context;
 use CGI;
 use DateTime;
@@ -388,6 +389,7 @@ sub configure {
                 debug_mode               => $cgi->param('debug_mode')               ? 1 : 0,
                 auto_submit_after_drawer => $cgi->param('auto_submit_after_drawer') ? 1 : 0,
                 availability_timeout_ms  => $availability_timeout_ms,
+                restrict_printer_saving  => $cgi->param('restrict_printer_saving') ? 1 : 0,
             );
             # Leave stored printers alone unless the admin changed one
             if ($changed) {
@@ -472,6 +474,7 @@ sub _output_configure {
         debug_mode               => scalar $self->retrieve_data('debug_mode') || 0,
         auto_submit_after_drawer => scalar $self->retrieve_data('auto_submit_after_drawer') || 0,
         availability_timeout_ms  => $self->_availability_timeout_ms,
+        restrict_printer_saving  => scalar $self->retrieve_data('restrict_printer_saving') || 0,
         plugin_version           => $VERSION,
         openssl_available        => $openssl_available,
         dependency_warning       => $openssl_available ? 0 : 1,
@@ -615,6 +618,9 @@ sub _generate_qz_js {
     my $auto_submit_after_drawer = $self->retrieve_data('auto_submit_after_drawer') || 0;
     my $availability_timeout_ms = $self->_availability_timeout_ms;
 
+    my $userenv = C4::Context->userenv;
+    my $can_save_printer = $self->_can_save_printer( $userenv ? $userenv->{'id'} : undef );
+
     # Properly escape JavaScript strings
     my $mappings_json = $self->_escape_js_string(JSON::encode_json($mappings_data));
     my $pc_overrides_json = $self->_escape_js_string(JSON::encode_json($self->_get_pc_printer_overrides()));
@@ -646,6 +652,7 @@ window.qzConfig = {
     registerMappings: JSON.parse('$mappings_json'),
     pcPrinterOverrides: JSON.parse('$pc_overrides_json'),
     currentRegister: '$current_register_escaped',
+    canSavePrinter: $can_save_printer,
     debugMode: $debug_mode,
     autoSubmitAfterDrawer: $auto_submit_after_drawer,
     availabilityTimeoutMs: $availability_timeout_ms,
@@ -1141,6 +1148,23 @@ sub migrate_to_encrypted_storage {
             }
         }
     }
+}
+
+=head3 _can_save_printer
+
+Whether this user may save a printer choice from a till. Anyone may, unless the
+library has limited it to supervisors.
+
+=cut
+
+sub _can_save_printer {
+    my ( $self, $userid ) = @_;
+
+    return 1 unless $self->retrieve_data('restrict_printer_saving');
+    return 0 unless $userid;
+
+    return C4::Auth::haspermission( $userid, { parameters => 'manage_cash_registers' } )
+        || C4::Auth::haspermission( $userid, { plugins => 'configure' } ) ? 1 : 0;
 }
 
 =head3 _get_till_records

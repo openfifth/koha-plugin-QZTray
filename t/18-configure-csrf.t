@@ -69,7 +69,7 @@ is_deeply( $forgot->{stored},    [],                      'without saving anythi
 my $repeated = run_configure( 'POST', 'op=cud-save&debug_mode=1&debug_mode=injected&debug_mode=value' );
 is_deeply(
     [ sort keys %{ $repeated->{stored}[0] } ],
-    [ sort qw(debug_mode auto_submit_after_drawer availability_timeout_ms) ],
+    [ sort qw(debug_mode auto_submit_after_drawer availability_timeout_ms restrict_printer_saving) ],
     'a repeated parameter adds no extra keys'
 );
 

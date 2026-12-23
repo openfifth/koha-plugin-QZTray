@@ -94,6 +94,11 @@
                                         <div class="hint">Don't require staff to confirm the transaction was completed after the till has opened.</div>
                                     </li>
                                     <li>
+                                        <label for="restrict_printer_saving">Only supervisors can save printer choices: </label>
+                                        <input type="checkbox" id="restrict_printer_saving" name="restrict_printer_saving" value="1" [% IF restrict_printer_saving %]checked="checked"[% END %] />
+                                        <div class="hint">Supervisors are staff who can add and remove cash registers or configure plugins. Only they can remember or change the printer at a till.</div>
+                                    </li>
+                                    <li>
                                         <label for="availability_timeout_ms">Connection timeout (ms): </label>
                                         <input type="number" id="availability_timeout_ms" name="availability_timeout_ms" value="[% availability_timeout_ms | html %]" min="500" max="30000" step="100" />
                                         <div class="hint">How long to wait for QZ Tray before warning "No till connected" (500&ndash;30000, default 1500). Increase it where QZ Tray shows an "Allow" prompt on first connection.</div>

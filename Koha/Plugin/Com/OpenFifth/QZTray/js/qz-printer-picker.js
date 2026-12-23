@@ -23,6 +23,9 @@
          * @param {string[]} printers - supported printer names to choose from
          * @param {object}   [options]
          * @param {string}   [options.missing] - saved printer this one replaces
+         * @param {boolean}  [options.canSave] - false to leave out "Remember"
+         * @param {boolean}  [options.change]  - changing printer: always saved
+         * @param {string}   [options.current] - printer to preselect
          * @returns {Promise<{printer: string, save: boolean}>} resolves with the
          *          chosen printer; rejects with Error('PRINTER_SELECTION_CANCELLED')
          *          if the operator dismisses the dialog.
@@ -30,6 +33,8 @@
         pick: function(printers, options) {
             var self = this;
             var missing = options && options.missing;
+            var change = options && options.change;
+            var offerSave = !change && !(options && options.canSave === false);
 
             return new Promise(function(resolve, reject) {
                 if (self._active) {
@@ -52,12 +57,14 @@
                     'width:90%;padding:20px;box-shadow:0 4px 24px rgba(0,0,0,0.35);');
 
                 var title = document.createElement('h3');
-                title.textContent = 'Select a till printer';
+                title.textContent = change ? 'Change till printer' : 'Select a till printer';
                 title.style.marginTop = '0';
 
                 var intro = document.createElement('p');
                 intro.className = 'text-muted';
-                intro.textContent = missing
+                intro.textContent = change
+                    ? 'Choose the printer that opens the cash drawer. It will be saved for this PC.'
+                    : missing
                     ? 'The saved printer "' + missing + '" was not found. Choose which one should open the cash drawer.'
                     : 'More than one supported printer was found. Choose which one should open the cash drawer.';
 
@@ -72,20 +79,26 @@
                     opt.textContent = name;
                     select.appendChild(opt);
                 });
+                if (options && printers.indexOf(options.current) !== -1) {
+                    select.value = options.current;
+                }
 
-                var saveWrap = document.createElement('div');
-                saveWrap.style.margin = '4px 0 18px';
-                var saveCb = document.createElement('input');
-                saveCb.type = 'checkbox';
-                saveCb.id = 'qz-picker-save';
-                // Opt-in, except when replacing a printer that was already saved
-                saveCb.checked = !!missing;
-                var saveLbl = document.createElement('label');
-                saveLbl.htmlFor = 'qz-picker-save';
-                saveLbl.textContent = ' Remember this printer for this PC';
-                saveLbl.style.marginLeft = '6px';
-                saveWrap.appendChild(saveCb);
-                saveWrap.appendChild(saveLbl);
+                var saveWrap, saveCb, saveLbl;
+                if (offerSave) {
+                    saveWrap = document.createElement('div');
+                    saveWrap.style.margin = '4px 0 18px';
+                    saveCb = document.createElement('input');
+                    saveCb.type = 'checkbox';
+                    saveCb.id = 'qz-picker-save';
+                    // Opt-in, except when replacing a printer that was already saved
+                    saveCb.checked = !!missing;
+                    saveLbl = document.createElement('label');
+                    saveLbl.htmlFor = 'qz-picker-save';
+                    saveLbl.textContent = ' Remember this printer for this PC';
+                    saveLbl.style.marginLeft = '6px';
+                    saveWrap.appendChild(saveCb);
+                    saveWrap.appendChild(saveLbl);
+                }
 
                 var btnRow = document.createElement('div');
                 btnRow.style.textAlign = 'right';
@@ -99,7 +112,7 @@
                 var okBtn = document.createElement('button');
                 okBtn.type = 'button';
                 okBtn.className = 'btn btn-primary';
-                okBtn.textContent = 'Open drawer';
+                okBtn.textContent = change ? 'Save and open drawer' : 'Open drawer';
 
                 btnRow.appendChild(cancelBtn);
                 btnRow.appendChild(okBtn);
@@ -107,7 +120,9 @@
                 box.appendChild(title);
                 box.appendChild(intro);
                 box.appendChild(select);
-                box.appendChild(saveWrap);
+                if (offerSave) {
+                    box.appendChild(saveWrap);
+                }
                 box.appendChild(btnRow);
                 overlay.appendChild(box);
                 document.body.appendChild(overlay);
@@ -131,7 +146,7 @@
 
                 okBtn.addEventListener('click', function() {
                     var chosen = select.value;
-                    var save = saveCb.checked;
+                    var save = change || (offerSave && saveCb.checked);
                     cleanup();
                     resolve({ printer: chosen, save: save });
                 });

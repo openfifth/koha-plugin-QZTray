@@ -588,6 +588,16 @@
             }
           }
         },
+        "403": {
+          "description": "Not allowed to save printer choices",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": { "type": "string", "description": "Error message" },
+              "error_code": { "type": "string", "description": "Machine-readable error code" }
+            }
+          }
+        },
         "404": {
           "description": "Register not found",
           "schema": {

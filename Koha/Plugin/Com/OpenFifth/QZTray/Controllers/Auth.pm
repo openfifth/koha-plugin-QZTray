@@ -349,6 +349,17 @@ sub setPcPrinter {
             );
         }
 
+        my $user = $c->stash('koha.user');
+        unless ( $plugin->_can_save_printer( $user ? $user->userid : undef ) ) {
+            return $c->render(
+                json => {
+                    error => 'Only supervisors can save a printer choice',
+                    error_code => 'FORBIDDEN'
+                },
+                status => 403
+            );
+        }
+
         my ($branch) = _till_location($register_id);
         my $key = Koha::Plugin::Com::OpenFifth::QZTray::Tills::key_for(
             $plugin->_get_till_records, $branch, $register_id, $hostname, $body->{pc_id} );

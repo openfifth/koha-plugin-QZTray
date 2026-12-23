@@ -1,6 +1,6 @@
 /**
  * QZ Tray POS Toolbar
- * Adds an "Open cash drawer" button to the Point of Sale page
+ * Adds "Open cash drawer" and "Change printer" buttons to the Point of Sale page
  */
 
 (function(window) {
@@ -99,7 +99,40 @@
 
             toolbar.appendChild(this.openDrawerButton);
 
+            if (window.qzConfig.canSavePrinter) {
+                toolbar.appendChild(this._createChangePrinterButton());
+            }
+
             return toolbar;
+        },
+
+        // Rarely needed, so it sits out of the way on the right
+        _createChangePrinterButton: function() {
+            var self = this;
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-default ms-auto';
+            button.id = 'qz-change-printer';
+
+            var icon = document.createElement('i');
+            icon.className = 'fa fa-print';
+            icon.setAttribute('aria-hidden', 'true');
+            button.appendChild(icon);
+            button.appendChild(document.createTextNode(' Change printer'));
+
+            button.addEventListener('click', function(e) {
+                e.preventDefault();
+                button.disabled = true;
+                var enable = function() { button.disabled = false; };
+                self.drawer.changePrinter().then(enable, function(error) {
+                    enable();
+                    if (!error || error.message !== 'PRINTER_SELECTION_CANCELLED') {
+                        console.error('QZ Tray: Changing printer failed:', error);
+                    }
+                });
+            });
+
+            return button;
         },
 
         /**

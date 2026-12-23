@@ -305,6 +305,12 @@
                 var pinned = self.config.getPrinter(hostname);
 
                 return self._listPrinters().then(function(printers) {
+                    // A choice the staff member didn't save stands until
+                    // the saved printer it stood in for changes
+                    var choice = self._heldChoice();
+                    if (choice && choice.replacing === pinned && printers.indexOf(choice.printer) !== -1) {
+                        return choice.printer;
+                    }
                     if (pinned) {
                         return self._resolvePinned(pinned, printers);
                     }
@@ -405,15 +411,97 @@
 
         _askForPrinter: function(supported, options) {
             var self = this;
-            return this.picker.pick(supported, options).then(function(result) {
-                // Keep the choice for this page regardless, so the operator
-                // isn't asked again on the same page; persist only if asked.
-                self._rememberInMemory(result.printer);
-                if (result.save) {
+            var canSave = !!window.qzConfig.canSavePrinter;
+            var replacing = (options && options.missing) || '';
+            var pickerOptions = Object.assign({ canSave: canSave }, options);
+
+            return this.picker.pick(supported, pickerOptions).then(function(result) {
+                if (result.save && canSave && self._canKeep()) {
                     self._savePcPrinter(result.printer);
+                } else {
+                    self._holdChoice(result.printer, replacing);
                 }
                 return result.printer;
             });
+        },
+
+        /**
+         * Let the staff member pick a different printer for this PC, save it,
+         * and open the drawer to prove it works.
+         */
+        changePrinter: function() {
+            var self = this;
+            if (this.operationInProgress) {
+                return Promise.reject(new Error('Operation already in progress'));
+            }
+            this.operationInProgress = true;
+            this.auth.setupSecurity();
+
+            var done = function() { self.operationInProgress = false; };
+
+            return this.availability.ensureConnected()
+                .then(function() { return self._getHostname(); })
+                .then(function(hostname) {
+                    return self._listPrinters().then(function(printers) {
+                        var supported = self._supportedPrinters(printers);
+                        if (!supported.length) {
+                            self.messaging.showWarning('No supported printer was found on this PC.');
+                            return false;
+                        }
+                        var held = self._heldChoice();
+                        var current = (held && held.printer) || self.config.getPrinter(hostname);
+                        return self.picker.pick(supported, { change: true, current: current }).then(function(result) {
+                            return self._savePcPrinter(result.printer).then(function(saved) {
+                                if (!saved) {
+                                    self.messaging.showWarning('The printer choice could not be saved.');
+                                }
+                                return saved;
+                            });
+                        });
+                    });
+                })
+                .then(function(saved) {
+                    done();
+                    return saved ? self.openDrawer() : undefined;
+                }, function(error) {
+                    done();
+                    throw error;
+                });
+        },
+
+        // Whether there is a register and a PC identity to save a choice under
+        _canKeep: function() {
+            var registerId = this.config.getCurrentRegister ? this.config.getCurrentRegister() : '';
+            return !!(registerId && this._pcKey());
+        },
+
+        /**
+         * A choice that isn't saved lasts for the browser session, in a
+         * session cookie so that other tabs see it too.
+         */
+        _holdChoice: function(printer, replacing) {
+            var choices = this._heldChoices();
+            choices[this.config.getCurrentRegister() || 'none'] = { printer: printer, replacing: replacing };
+            this._writeChoices(choices);
+        },
+
+        _heldChoice: function() {
+            return this._heldChoices()[this.config.getCurrentRegister() || 'none'];
+        },
+
+        _heldChoices: function() {
+            var match = /(?:^|;\s*)qzPrinterChoice=([^;]*)/.exec(window.document.cookie || '');
+            try {
+                return (match && JSON.parse(decodeURIComponent(match[1]))) || this._choices || {};
+            } catch (e) {
+                return this._choices || {};
+            }
+        },
+
+        _writeChoices: function(choices) {
+            this._choices = choices; // in case cookies are blocked
+            window.document.cookie = 'qzPrinterChoice=' + encodeURIComponent(JSON.stringify(choices)) +
+                '; path=/; SameSite=Strict';
         },
 
         // What a choice made at this PC is filed under
@@ -430,18 +518,21 @@
         /**
          * Persist a printer choice for THIS PC (keyed by hostname, else browser
          * ID) and the current register. Never changes the register-wide setting.
-         * Fire-and-forget.
+         * Resolves to whether the server saved it; never rejects.
          */
         _savePcPrinter: function(printer) {
             var registerId = this.config.getCurrentRegister ? this.config.getCurrentRegister() : '';
             if (!registerId || !this._pcKey() || !printer) {
-                return; // Nothing to persist without a register and PC identity
+                return Promise.resolve(false); // Nothing to persist without a register and PC identity
             }
 
             this._rememberInMemory(printer);
+            var held = this._heldChoices();
+            delete held[registerId];
+            this._writeChoices(held);
 
             try {
-                fetch(this.config.getApiUrl('/set-pc-printer'), {
+                return fetch(this.config.getApiUrl('/set-pc-printer'), {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -453,15 +544,18 @@
                     if (window.qzConfig.debugMode && response.ok) {
                         console.log('QZ Tray: Saved PC printer:', printer);
                     }
+                    return response.ok;
                 }).catch(function(err) {
                     if (window.qzConfig.debugMode) {
                         console.log('QZ Tray: Failed to save PC printer:', err);
                     }
+                    return false;
                 });
             } catch (e) {
                 if (window.qzConfig.debugMode) {
                     console.log('QZ Tray: Error saving PC printer:', e);
                 }
+                return Promise.resolve(false);
             }
         },
 

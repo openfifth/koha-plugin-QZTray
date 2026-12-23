@@ -12,6 +12,12 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+### Added
+
+- A "Change printer" button on the Point of sale page.
+- An "Only supervisors can save printer choices" setting, off by default.
+- A printer choice that isn't remembered now lasts until the browser is closed, not just until the next page.
+
 ### Changed
 
 - When a saved printer is missing, staff are asked to choose a supported replacement, even if there is only one, instead of the default printer being used or an error shown.

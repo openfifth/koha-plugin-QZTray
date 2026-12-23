@@ -36,6 +36,7 @@ function setup(opts) {
             },
             registerMappings: {},
             pcPrinterOverrides: {},
+            canSavePrinter: 1,
             currentRegister: '5'
         }, opts.config || {})
     };
@@ -49,6 +50,12 @@ function setup(opts) {
     win.setTimeout = setTimeout;
     win.clearTimeout = clearTimeout;
     win.document = { getElementById: () => null, querySelector: () => null };
+    // Just enough of a cookie jar, which opts.cookies can share between "pages"
+    const cookies = opts.cookies || {};
+    Object.defineProperty(win.document, 'cookie', {
+        get: () => Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; '),
+        set: (s) => { const [pair] = s.split(';'); const i = pair.indexOf('='); cookies[pair.slice(0, i)] = pair.slice(i + 1); }
+    });
 
     win.state = { printers: opts.printers || [], def: opts.def || 'Microsoft Print to PDF', hostname: opts.hostname === undefined ? 'PC1' : opts.hostname };
     win.fetchCalls = [];
@@ -163,7 +170,7 @@ test('drawer: a missing printer with one supported replacement asks, offering to
         }
     });
     assert.equal(await drawer._getPrinter(), 'Citizen CBM1000 TYPE II');
-    assert.deepEqual(asked, [{ printers: ['Citizen CBM1000 TYPE II'], options: { missing: 'BIXOLON SRP-350plus' } }]);
+    assert.deepEqual(asked, [{ printers: ['Citizen CBM1000 TYPE II'], options: { missing: 'BIXOLON SRP-350plus', canSave: true } }]);
     assert.equal(win.fetchCalls.length, 1);
     assert.equal(win.fetchCalls[0].body.printer, 'Citizen CBM1000 TYPE II');
     assert.equal(await drawer._getPrinter(), 'Citizen CBM1000 TYPE II', 'not asked again');
@@ -213,8 +220,89 @@ test('drawer: picker choice is not saved unless "Remember" is ticked', async () 
     });
     assert.equal(await drawer._getPrinter(), 'BIXOLON SRP-350plusIII');
     assert.equal(win.fetchCalls.length, 0);
-    assert.equal(config.getPcPrinter('pc1', '5'), 'BIXOLON SRP-350plusIII', 'remembered for the rest of the page');
+    assert.equal(await drawer._getPrinter(), 'BIXOLON SRP-350plusIII', 'not asked again');
 });
+
+const TWO = ['BIXOLON SRP-350plus', 'BIXOLON SRP-350plusIII'];
+const second = async (printers) => ({ printer: printers[1], save: false });
+
+test('drawer: an unsaved choice lasts across pages for the browser session', async () => {
+    const cookies = {};
+    await setup({ cookies, printers: TWO, picker: second }).drawer._getPrinter();
+    assert.equal(await setup({ cookies, printers: TWO }).drawer._getPrinter(), 'BIXOLON SRP-350plusIII');
+});
+
+test('drawer: a printer saved since then beats the unsaved choice', async () => {
+    const cookies = {};
+    await setup({ cookies, printers: TWO, picker: second }).drawer._getPrinter();
+    const { drawer } = setup({ cookies, printers: TWO, config: { pcPrinterOverrides: { pc1: { 5: TWO[0] } } } });
+    assert.equal(await drawer._getPrinter(), TWO[0]);
+});
+
+test('drawer: an unsaved choice stands in for the missing printer it replaced', async () => {
+    const cookies = {};
+    const config = { registerMappings: { 5: 'Citizen CBM1000 TYPE II' } };
+    await setup({ cookies, config, printers: TWO, picker: second }).drawer._getPrinter();
+    assert.equal(await setup({ cookies, config, printers: TWO }).drawer._getPrinter(), TWO[1]);
+});
+
+test('drawer: staff who may not save are not offered it, and nothing is saved', async () => {
+    let seen;
+    const { drawer, win } = setup({
+        printers: TWO,
+        config: { canSavePrinter: 0 },
+        picker: async (printers, options) => { seen = { ...options }; return { printer: printers[0], save: true }; }
+    });
+    await drawer._getPrinter();
+    assert.equal(seen.canSave, false);
+    assert.equal(win.fetchCalls.length, 0);
+});
+
+test('change printer: saves the new choice and opens the drawer with it', async () => {
+    let seen;
+    const { drawer, win } = setup({
+        printers: TWO,
+        config: { pcPrinterOverrides: { pc1: { 5: TWO[0] } } },
+        picker: async (printers, options) => { seen = { ...options }; return { printer: printers[1], save: true }; }
+    });
+    let opened = 0;
+    drawer.auth = { setupSecurity() {} };
+    drawer.availability.ensureConnected = async () => {};
+    drawer.openDrawer = async () => { opened++; assert.equal(await drawer._getPrinter(), TWO[1]); };
+    await drawer.changePrinter();
+    assert.deepEqual(seen, { change: true, current: TWO[0] });
+    assert.equal(win.fetchCalls[0].body.printer, TWO[1]);
+    assert.equal(opened, 1);
+});
+
+test('change printer: a refused save is reported and the drawer is not opened', async () => {
+    const { drawer, win } = setup({ printers: TWO, picker: async (p) => ({ printer: p[1], save: true }) });
+    const warnings = [];
+    let opened = 0;
+    drawer.auth = { setupSecurity() {} };
+    drawer.availability.ensureConnected = async () => {};
+    drawer.messaging = { showWarning: (m) => warnings.push(m) };
+    drawer.openDrawer = async () => { opened++; };
+    win.fetch = async () => ({ ok: false });
+    await drawer.changePrinter();
+    assert.equal(opened, 0);
+    assert.match(warnings[0], /could not be saved/);
+});
+
+for (const [can, expected] of [[1, ['qz-open-drawer', 'qz-change-printer']], [0, ['qz-open-drawer']]]) {
+    test(`toolbar: "Change printer" is ${can ? 'on the right for those who may save' : 'hidden otherwise'}`, () => {
+        const { win, drawer } = setup({ config: { canSavePrinter: can } });
+        const el = () => ({ children: [], setAttribute() {}, addEventListener() {},
+            appendChild(c) { this.children.push(c); } });
+        win.document.createElement = el;
+        win.document.createTextNode = () => ({});
+        vm.runInContext(fs.readFileSync(path.join(JS_DIR, 'qz-pos-toolbar.js'), 'utf8'), win);
+
+        const buttons = new win.QZPosToolbar(drawer)._createToolbarElement().children;
+        assert.deepEqual(buttons.map((b) => b.id), expected);
+        if (can) assert.match(buttons[1].className, /\bms-auto\b/);
+    });
+}
 
 test('drawer: picker choice with "Remember" ticked is saved for this PC', async () => {
     const { drawer, win } = setup({
@@ -267,6 +355,16 @@ test('picker: replacing a missing printer says so and ticks "Remember"', () => {
     const { checkbox, intro } = renderPicker(['A'], { missing: 'Old Printer' });
     assert.equal(checkbox.checked, true);
     assert.match(intro, /"Old Printer" was not found/);
+});
+
+test('picker: no "Remember" box for staff who may not save', () => {
+    assert.equal(renderPicker(['A', 'B'], { canSave: false }).checkbox, undefined);
+});
+
+test('picker: changing printer saves without a "Remember" box', () => {
+    const { checkbox, intro } = renderPicker(['A', 'B'], { change: true, current: 'B' });
+    assert.equal(checkbox, undefined);
+    assert.match(intro, /saved for this PC/);
 });
 
 test('availability: an unavailable verdict expires after the cooldown', () => {

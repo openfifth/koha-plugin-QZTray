@@ -1,5 +1,5 @@
 use Modern::Perl;
-use Test::More tests => 14;
+use Test::More tests => 16;
 use Test::MockModule;
 use Test::MockObject;
 use JSON::MaybeXS qw(decode_json encode_json);
@@ -170,12 +170,53 @@ subtest 'settings page values keep their names when nothing is stored yet' => su
         [   sort qw(errors certificate_file private_key_file certificate_upload_date private_key_upload_date
                 certificate_expiry_date certificate_expires_soon certificate_expired tills debug_mode
                 auto_submit_after_drawer availability_timeout_ms plugin_version
+                restrict_printer_saving
                 openssl_available dependency_warning dependency_message)
         ],
         'every value has its own name'
     );
     is_deeply( $params{tills}, ['view'], 'tills' );
     is( $params{certificate_expired}, undef, 'unset value stays undef' );
+};
+
+subtest 'who may save a printer choice' => sub {
+    plan tests => 5;
+    reset_store();
+
+    my %has;
+    my $auth = Test::MockModule->new('C4::Auth');
+    $auth->mock( haspermission => sub { my ( $user, $need ) = @_; $has{$user}{ join ':', %$need } } );
+    $has{registers}{'parameters:manage_cash_registers'} = 1;
+    $has{plugins}{'plugins:configure'}                  = 1;
+
+    ok( $plugin->_can_save_printer('anyone'), 'anyone, unless restricted' );
+    $data{restrict_printer_saving} = 1;
+    ok( !$plugin->_can_save_printer('anyone'),   'restricted: other staff may not' );
+    ok( $plugin->_can_save_printer('registers'), 'restricted: cash register managers may' );
+    ok( $plugin->_can_save_printer('plugins'),   'restricted: plugin configurers may' );
+    ok( !$plugin->_can_save_printer(undef),      'restricted: nobody logged in may not' );
+};
+
+subtest 'the save route refuses staff who may not save' => sub {
+    plan tests => 3;
+    reset_store();
+    require Koha::Plugin::Com::OpenFifth::QZTray::Controllers::Auth;
+
+    $plugin_mock->mock( _can_save_printer => sub { 0 } );
+    my %rendered;
+    my $c = Test::MockObject->new;
+    $c->mock( openapi     => sub { $c } );
+    $c->mock( valid_input => sub { $c } );
+    $c->mock( validation  => sub { $c } );
+    $c->mock( param       => sub { { printer => 'Fax', register_id => '1', hostname => 'pc1' } } );
+    $c->mock( stash       => sub { undef } );
+    $c->mock( render      => sub { shift; %rendered = @_ } );
+
+    Koha::Plugin::Com::OpenFifth::QZTray::Controllers::Auth::setPcPrinter($c);
+    is( $rendered{status},           403,         'forbidden' );
+    is( $rendered{json}{error_code}, 'FORBIDDEN', 'with a code' );
+    ok( !$data{pc_printer_overrides}, 'nothing stored' );
+    $plugin_mock->unmock('_can_save_printer');
 };
 
 subtest 'every API route needs a staff login' => sub {

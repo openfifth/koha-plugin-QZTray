@@ -69,6 +69,9 @@ The configuration page has two tabs.
 
 - **Auto-submit after drawer opens**: don't require staff to confirm the
   transaction was completed after the till has opened.
+- **Only supervisors can save printer choices** (off by default): limits
+  remembering and changing the printer at a till to staff with the "Add and
+  remove cash registers" or "Configure plugins" permission.
 - **Connection timeout**: how long to wait for QZ Tray before warning "No till
   connected". Increase it where QZ Tray asks staff to allow the connection.
 - **Debug logging**: writes detail to the browser console.
@@ -115,7 +118,10 @@ which cannot be assigned to a PC. Saved printer settings are kept.
    printer, which is sent a generic ESC/POS drawer code. This may or may not
    open the drawer.
 
-Staff can tick **Remember this printer for this PC** when they pick.
+Staff can tick **Remember this printer for this PC** when they pick. A choice
+that isn't remembered lasts until the browser is closed. **Change printer**, on
+the right of the toolbar on the Point of sale page, saves a different printer at
+any time. Both can be limited to supervisors on the Settings tab.
 
 If a saved printer or register default is missing from the PC, the plugin tries
 the same name ignoring a "(Copy n)" suffix, then the only installed printer of
