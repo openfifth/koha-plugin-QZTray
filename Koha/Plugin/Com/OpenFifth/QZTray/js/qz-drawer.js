@@ -293,8 +293,6 @@
          *     isn't installed on this PC, fall back (see _resolvePinned)
          *     instead of failing.
          *  2. No mapping: if exactly one supported printer is detected, use it.
-         *     It is only remembered (for this PC, never for the register) when
-         *     the admin has enabled "automatically remember the printer".
          *  3. If several supported printers are detected, ask the operator to
          *     choose; remembering the choice (for this PC) is opt-in.
          *  4. Otherwise use the system default printer, preserving the prior
@@ -328,9 +326,10 @@
          *  1. exact name
          *  2. same name ignoring a "(Copy n)" suffix
          *  3. the single installed printer of the same supported model
-         *  4. the OS default printer, but only if it is a supported model
-         * Otherwise reject with a "Printer not found" error. A fallback is used
-         * for this operation only and is never saved.
+         * These are used for this operation only and are never saved.
+         *  4. ask the operator to choose a replacement from the supported
+         *     printers, even if there is only one
+         * With no supported printer, reject with a "Printer not found" error.
          */
         _resolvePinned: function(pinned, printers) {
             var self = this;
@@ -364,12 +363,12 @@
                 }
             }
 
-            return qz.printers.getDefault().then(function(def) {
-                if (def && self.isSupportedPrinter(def)) {
-                    return use(def, 'system default');
-                }
-                throw new Error('Printer not found: "' + pinned + '" is not installed on this PC and no suitable fallback printer was found');
-            });
+            var supported = this._supportedPrinters(printers);
+            if (supported.length && this.picker) {
+                return this._askForPrinter(supported, { missing: pinned });
+            }
+
+            throw new Error('Printer not found: "' + pinned + '" is not installed on this PC and no supported printer was found');
         },
 
         /**
@@ -379,36 +378,42 @@
         _chooseUnmapped: function(printers) {
             var self = this;
 
-            var supported = printers.filter(function(p) {
-                return self.isSupportedPrinter(p);
-            });
+            var supported = this._supportedPrinters(printers);
 
             if (window.qzConfig.debugMode) {
                 console.log('QZ Tray: No printer mapping; supported printers detected:', supported);
             }
 
             if (supported.length === 1) {
-                var only = supported[0];
-                if (window.qzConfig.autoRememberPcPrinter) {
-                    self._savePcPrinter(only);
-                }
-                return only;
+                return supported[0];
             }
 
             if (supported.length > 1 && self.picker) {
-                return self.picker.pick(supported).then(function(result) {
-                    // Keep the choice for this page regardless, so the operator
-                    // isn't asked again on the same page; persist only if asked.
-                    self._rememberInMemory(result.printer);
-                    if (result.save) {
-                        self._savePcPrinter(result.printer);
-                    }
-                    return result.printer;
-                });
+                return self._askForPrinter(supported);
             }
 
             // Nothing supported found — fall back to the system default.
             return qz.printers.getDefault();
+        },
+
+        _supportedPrinters: function(printers) {
+            var self = this;
+            return printers.filter(function(p) {
+                return self.isSupportedPrinter(p);
+            });
+        },
+
+        _askForPrinter: function(supported, options) {
+            var self = this;
+            return this.picker.pick(supported, options).then(function(result) {
+                // Keep the choice for this page regardless, so the operator
+                // isn't asked again on the same page; persist only if asked.
+                self._rememberInMemory(result.printer);
+                if (result.save) {
+                    self._savePcPrinter(result.printer);
+                }
+                return result.printer;
+            });
         },
 
         // What a choice made at this PC is filed under

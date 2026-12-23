@@ -94,11 +94,6 @@
                                         <div class="hint">Don't require staff to confirm the transaction was completed after the till has opened.</div>
                                     </li>
                                     <li>
-                                        <label for="auto_remember_pc_printer">Remember printers automatically: </label>
-                                        <input type="checkbox" id="auto_remember_pc_printer" name="auto_remember_pc_printer" value="1" [% IF auto_remember_pc_printer %]checked="checked"[% END %] />
-                                        <div class="hint">Lets a till save a choice for its PC by itself when it has exactly one supported printer. Choices made on this page always apply.</div>
-                                    </li>
-                                    <li>
                                         <label for="availability_timeout_ms">Connection timeout (ms): </label>
                                         <input type="number" id="availability_timeout_ms" name="availability_timeout_ms" value="[% availability_timeout_ms | html %]" min="500" max="30000" step="100" />
                                         <div class="hint">How long to wait for QZ Tray before warning "No till connected" (500&ndash;30000, default 1500). Increase it where QZ Tray shows an "Allow" prompt on first connection.</div>

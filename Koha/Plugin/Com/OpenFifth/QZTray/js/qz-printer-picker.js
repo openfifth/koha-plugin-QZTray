@@ -1,9 +1,9 @@
 /**
  * QZ Tray Printer Picker
- * Lightweight, self-contained modal used when a register has no configured
- * printer mapping and more than one supported printer is detected. Lets the
- * operator choose which printer opens the cash drawer, and optionally remember
- * that choice for the register.
+ * Lightweight, self-contained modal used when the operator has to choose the
+ * printer that opens the cash drawer: several supported printers and none
+ * configured, or the configured one has gone missing. The choice can be
+ * remembered for this PC.
  *
  * Pure vanilla JS with no dependency on Bootstrap's JavaScript — it builds its
  * own overlay so it works regardless of what the host page has loaded.
@@ -21,12 +21,15 @@
          * Present the picker.
          *
          * @param {string[]} printers - supported printer names to choose from
+         * @param {object}   [options]
+         * @param {string}   [options.missing] - saved printer this one replaces
          * @returns {Promise<{printer: string, save: boolean}>} resolves with the
          *          chosen printer; rejects with Error('PRINTER_SELECTION_CANCELLED')
          *          if the operator dismisses the dialog.
          */
-        pick: function(printers) {
+        pick: function(printers, options) {
             var self = this;
+            var missing = options && options.missing;
 
             return new Promise(function(resolve, reject) {
                 if (self._active) {
@@ -54,7 +57,9 @@
 
                 var intro = document.createElement('p');
                 intro.className = 'text-muted';
-                intro.textContent = 'More than one supported printer was found. Choose which one should open the cash drawer.';
+                intro.textContent = missing
+                    ? 'The saved printer "' + missing + '" was not found. Choose which one should open the cash drawer.'
+                    : 'More than one supported printer was found. Choose which one should open the cash drawer.';
 
                 var select = document.createElement('select');
                 select.className = 'form-select form-control';
@@ -73,7 +78,8 @@
                 var saveCb = document.createElement('input');
                 saveCb.type = 'checkbox';
                 saveCb.id = 'qz-picker-save';
-                saveCb.checked = false; // opt-in: never remember a choice unless asked
+                // Opt-in, except when replacing a printer that was already saved
+                saveCb.checked = !!missing;
                 var saveLbl = document.createElement('label');
                 saveLbl.htmlFor = 'qz-picker-save';
                 saveLbl.textContent = ' Remember this printer for this PC';

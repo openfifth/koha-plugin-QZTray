@@ -22,7 +22,7 @@ const JS_DIR = path.join(__dirname, '..', '..', 'Koha', 'Plugin', 'Com', 'OpenFi
  * @param {string}   opts.def        qz.printers.getDefault() result
  * @param {string}   opts.hostname   qz.networking.hostname() result (or null to make it reject)
  * @param {object}   opts.config     overrides for window.qzConfig
- * @param {object}   opts.picker     picker stub: async (printers) => ({printer, save})
+ * @param {object}   opts.picker     picker stub: async (printers, options) => ({printer, save})
  */
 function setup(opts) {
     opts = opts || {};
@@ -36,7 +36,6 @@ function setup(opts) {
             },
             registerMappings: {},
             pcPrinterOverrides: {},
-            autoRememberPcPrinter: 0,
             currentRegister: '5'
         }, opts.config || {})
     };
@@ -153,19 +152,39 @@ test('drawer fallback: the single installed printer of the same supported model'
     assert.equal(win.fetchCalls.length, 0, 'a fallback is never saved');
 });
 
-test('drawer fallback: ambiguous same-model printers fall through to a supported OS default', async () => {
-    const { drawer } = setup({
-        printers: ['BIXOLON SRP-350plus', 'BIXOLON SRP-350 (other)'],
-        def: 'BIXOLON SRP-350plus',
-        config: { registerMappings: { 5: 'BIXOLON SRP-350plusIII' } }
+test('drawer: a missing printer with one supported replacement asks, offering to remember it', async () => {
+    const asked = [];
+    const { drawer, win } = setup({
+        printers: ['Citizen CBM1000 TYPE II', 'HP LaserJet'],
+        config: { pcPrinterOverrides: { pc1: { 5: 'BIXOLON SRP-350plus' } } },
+        picker: async (printers, options) => {
+            asked.push({ printers: [...printers], options: { ...options } });
+            return { printer: printers[0], save: true };
+        }
     });
-    assert.equal(await drawer._getPrinter(), 'BIXOLON SRP-350plus');
+    assert.equal(await drawer._getPrinter(), 'Citizen CBM1000 TYPE II');
+    assert.deepEqual(asked, [{ printers: ['Citizen CBM1000 TYPE II'], options: { missing: 'BIXOLON SRP-350plus' } }]);
+    assert.equal(win.fetchCalls.length, 1);
+    assert.equal(win.fetchCalls[0].body.printer, 'Citizen CBM1000 TYPE II');
+    assert.equal(await drawer._getPrinter(), 'Citizen CBM1000 TYPE II', 'not asked again');
+    assert.equal(asked.length, 1);
 });
 
-test('drawer fallback: unsupported OS default is refused with a clear error', async () => {
+test('drawer: a missing register default asks, even when the OS default is supported', async () => {
+    const { drawer, win } = setup({
+        printers: ['BIXOLON SRP-350plus', 'BIXOLON SRP-350 (other)'],
+        def: 'BIXOLON SRP-350plus',
+        config: { registerMappings: { 5: 'BIXOLON SRP-350plusIII' } },
+        picker: async (printers) => ({ printer: printers[1], save: false })
+    });
+    assert.equal(await drawer._getPrinter(), 'BIXOLON SRP-350 (other)');
+    assert.equal(win.fetchCalls.length, 0);
+    assert.deepEqual(win.qzConfig.registerMappings, { 5: 'BIXOLON SRP-350plusIII' });
+});
+
+test('drawer: a missing printer with no supported replacement is a clear error', async () => {
     const { drawer, win } = setup({
         printers: ['HP LaserJet'],
-        def: 'Microsoft Print to PDF',
         config: { registerMappings: { 5: 'BIXOLON SRP-350plusIII' } }
     });
     await assert.rejects(drawer._getPrinter(), (err) => {
@@ -181,34 +200,8 @@ test('drawer: if printers cannot be listed, a configured printer is still attemp
     assert.equal(await drawer._getPrinter(), 'BIXOLON SRP-350plus');
 });
 
-test('drawer: a lone supported printer is used but NOT saved by default', async () => {
+test('drawer: a lone supported printer is used without being saved', async () => {
     const { drawer, win } = setup({ printers: ['BIXOLON SRP-350plus', 'HP LaserJet'] });
-    assert.equal(await drawer._getPrinter(), 'BIXOLON SRP-350plus');
-    assert.equal(win.fetchCalls.length, 0, 'nothing is persisted unless the admin enabled auto-remember');
-});
-
-test('drawer: a lone supported printer is saved for this PC only when auto-remember is on', async () => {
-    const { drawer, win, config } = setup({
-        printers: ['BIXOLON SRP-350plus'],
-        config: { autoRememberPcPrinter: 1 }
-    });
-    assert.equal(await drawer._getPrinter(), 'BIXOLON SRP-350plus');
-    assert.equal(win.fetchCalls.length, 1);
-    assert.match(win.fetchCalls[0].url, /\/set-pc-printer$/);
-    const { pc_id: id, ...body } = win.fetchCalls[0].body;
-    assert.match(id, /^[0-9a-f]{16}$/);
-    assert.deepEqual(body, { hostname: 'pc1', register_id: '5', printer: 'BIXOLON SRP-350plus' });
-    assert.equal(config.getPcPrinter('pc1', '5'), 'BIXOLON SRP-350plus', 'in-memory copy updated');
-    assert.deepEqual(config.registerMappings, {}, 'the register-wide mapping is never modified');
-});
-
-test('drawer: auto-remember cannot save without a hostname or browser ID', async () => {
-    const { drawer, win } = setup({
-        printers: ['BIXOLON SRP-350plus'],
-        hostname: null,
-        config: { autoRememberPcPrinter: 1 }
-    });
-    win.localStorage = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } };
     assert.equal(await drawer._getPrinter(), 'BIXOLON SRP-350plus');
     assert.equal(win.fetchCalls.length, 0);
 });
@@ -231,7 +224,10 @@ test('drawer: picker choice with "Remember" ticked is saved for this PC', async 
     assert.equal(await drawer._getPrinter(), 'BIXOLON SRP-350plus');
     assert.equal(win.fetchCalls.length, 1);
     assert.match(win.fetchCalls[0].url, /\/set-pc-printer$/);
-    assert.equal(win.fetchCalls[0].body.hostname, 'pc1');
+    const { pc_id: id, ...body } = win.fetchCalls[0].body;
+    assert.match(id, /^[0-9a-f]{16}$/);
+    assert.deepEqual(body, { hostname: 'pc1', register_id: '5', printer: 'BIXOLON SRP-350plus' });
+    assert.deepEqual(win.qzConfig.registerMappings, {}, 'the register-wide mapping is never modified');
 });
 
 test('drawer: with no supported printers the OS default is used', async () => {
@@ -239,7 +235,7 @@ test('drawer: with no supported printers the OS default is used', async () => {
     assert.equal(await drawer._getPrinter(), 'HP LaserJet');
 });
 
-test('picker: the "Remember" checkbox is unticked by default', async () => {
+function renderPicker(printers, options) {
     const { win } = setup();
     const made = [];
     const el = (tag) => {
@@ -254,10 +250,23 @@ test('picker: the "Remember" checkbox is unticked by default', async () => {
     win.document.createElement = el;
     win.document.body = el('body');
 
-    new win.QZPrinterPicker().pick(['A', 'B']).catch(() => {});
-    const checkbox = made.find((e) => e.tag === 'input');
-    assert.ok(checkbox, 'checkbox rendered');
+    new win.QZPrinterPicker().pick(printers, options).catch(() => {});
+    return {
+        checkbox: made.find((e) => e.tag === 'input'),
+        intro: made.find((e) => e.tag === 'p').textContent
+    };
+}
+
+test('picker: the "Remember" checkbox is unticked by default', () => {
+    const { checkbox, intro } = renderPicker(['A', 'B']);
     assert.equal(checkbox.checked, false);
+    assert.match(intro, /More than one supported printer/);
+});
+
+test('picker: replacing a missing printer says so and ticks "Remember"', () => {
+    const { checkbox, intro } = renderPicker(['A'], { missing: 'Old Printer' });
+    assert.equal(checkbox.checked, true);
+    assert.match(intro, /"Old Printer" was not found/);
 });
 
 test('availability: an unavailable verdict expires after the cooldown', () => {
@@ -309,7 +318,7 @@ const support = { _default: { bytes: [1] }, 'TM-T88V': { bytes: [2] }, 'Bixolon 
 const scenarios = [
     ['system default', {}, [EPSON, 'Fax'], EPSON],
     ['explicit printer', { registerMappings: { 5: EPSON } }, [EPSON, 'Bixolon SRP-350plusIII'], EPSON],
-    ['missing printer', { registerMappings: { 5: 'Bixolon SRP-350plusIII' } }, [EPSON, 'Fax'], null],
+    ['missing printer', { registerMappings: { 5: 'Bixolon SRP-350plusIII' } }, ['Fax'], null],
     ['(Copy N)', { registerMappings: { 5: EPSON } }, [EPSON + ' (Copy 1)'], EPSON + ' (Copy 1)'],
     ['multiple printers', {}, [EPSON, 'Bixolon SRP-350plusIII'], 'Bixolon SRP-350plusIII']
 ];
@@ -519,7 +528,7 @@ test('lookup order: hostname, then browser ID, then register default', () => {
 });
 
 test('a PC with no hostname can remember a printer', async () => {
-    const { drawer, win } = setup({ store: { qzPcId: 'a3f2a3f2a3f2a3f2' }, hostname: null, printers: ['Bixolon SRP-350'], config: { autoRememberPcPrinter: 1 } });
+    const { drawer, win } = setup({ store: { qzPcId: 'a3f2a3f2a3f2a3f2' }, hostname: null, printers: ['Bixolon SRP-350', 'Bixolon SRP-350plus'], picker: async (p) => ({ printer: p[0], save: true }) });
     await drawer._getPrinter();
     assert.equal(win.fetchCalls.at(-1).body.pc_id, 'a3f2a3f2a3f2a3f2');
 });
@@ -549,7 +558,7 @@ test('a PC with no printers still reports that it connected', async () => {
 });
 
 test('blocked storage: the hostname QZ reports is still sent with a saved choice', async () => {
-    const { drawer, win } = setup({ printers: ['Bixolon SRP-350'], config: { autoRememberPcPrinter: 1 } });
+    const { drawer, win } = setup({ printers: ['Bixolon SRP-350', 'Bixolon SRP-350plus'], picker: async (p) => ({ printer: p[0], save: true }) });
     win.localStorage = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } };
     await drawer._getPrinter();
     assert.equal(win.fetchCalls.at(-1).body.hostname, 'pc1');

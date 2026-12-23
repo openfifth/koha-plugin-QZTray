@@ -69,8 +69,6 @@ The configuration page has two tabs.
 
 - **Auto-submit after drawer opens**: don't require staff to confirm the
   transaction was completed after the till has opened.
-- **Automatically remember the printer for each PC**: lets a till save a choice
-  by itself when it has exactly one supported printer.
 - **Connection timeout**: how long to wait for QZ Tray before warning "No till
   connected". Increase it where QZ Tray asks staff to allow the connection.
 - **Debug logging**: writes detail to the browser console.
@@ -109,15 +107,26 @@ which cannot be assigned to a PC. Saved printer settings are kept.
 
 ## How the printer is chosen
 
-1. The choice for this PC
+1. The choice saved for this PC
 2. Otherwise the register default
 3. Otherwise the only supported printer on the PC, or, if there are several,
    the one the staff member picks
-4. Otherwise the Windows default printer
+4. Otherwise, with no supported printer, the operating system's default
+   printer, which is sent a generic ESC/POS drawer code. This may or may not
+   open the drawer.
 
-If a chosen printer is missing, the plugin tries the same name ignoring a
-"(Copy n)" suffix, then the only installed printer of the same model, then the
-Windows default if it is a supported model.
+Staff can tick **Remember this printer for this PC** when they pick.
+
+If a saved printer or register default is missing from the PC, the plugin tries
+the same name ignoring a "(Copy n)" suffix, then the only installed printer of
+the same model. Failing that, staff are asked to choose from the supported
+printers, even if there is only one, with "Remember" already ticked. With no
+supported printer, the drawer is not opened and the printer is reported as not
+found.
+
+QZ Tray lists the printers installed on the PC, whether or not they are plugged
+in. After replacing a printer, remove the old one from the operating system, or
+change the choice on the Tills tab.
 
 ## Where it works
 
@@ -145,8 +154,7 @@ without opening the drawer.
 - Citizen CT-S310, CT-S601, CT-S651, CT-S801, CT-S851, CT-S2000, CT-S4000 and
   CT-E351
 
-Other printers are not offered in the dropdowns. One set as the Windows default
-is sent a generic ESC/POS drawer code, which may or may not open the drawer.
+Other printers are not offered in the dropdowns.
 
 **Citizen CT-S2000:** if the driver opens the drawer on every print, set up two
 printers: one for receipts, with the drawer set to never open, and a

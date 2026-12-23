@@ -387,7 +387,6 @@ sub configure {
             my %store = (
                 debug_mode               => $cgi->param('debug_mode')               ? 1 : 0,
                 auto_submit_after_drawer => $cgi->param('auto_submit_after_drawer') ? 1 : 0,
-                auto_remember_pc_printer => $cgi->param('auto_remember_pc_printer') ? 1 : 0,
                 availability_timeout_ms  => $availability_timeout_ms,
             );
             # Leave stored printers alone unless the admin changed one
@@ -472,7 +471,6 @@ sub _output_configure {
         tills                    => $self->_get_till_view,
         debug_mode               => scalar $self->retrieve_data('debug_mode') || 0,
         auto_submit_after_drawer => scalar $self->retrieve_data('auto_submit_after_drawer') || 0,
-        auto_remember_pc_printer => scalar $self->retrieve_data('auto_remember_pc_printer') || 0,
         availability_timeout_ms  => $self->_availability_timeout_ms,
         plugin_version           => $VERSION,
         openssl_available        => $openssl_available,
@@ -616,7 +614,6 @@ sub _generate_qz_js {
     my $debug_mode = $self->retrieve_data('debug_mode') || 0;
     my $auto_submit_after_drawer = $self->retrieve_data('auto_submit_after_drawer') || 0;
     my $availability_timeout_ms = $self->_availability_timeout_ms;
-    my $auto_remember_pc_printer = $self->retrieve_data('auto_remember_pc_printer') || 0;
 
     # Properly escape JavaScript strings
     my $mappings_json = $self->_escape_js_string(JSON::encode_json($mappings_data));
@@ -648,7 +645,6 @@ window.qzConfig = {
     apiBase: '$api_base',
     registerMappings: JSON.parse('$mappings_json'),
     pcPrinterOverrides: JSON.parse('$pc_overrides_json'),
-    autoRememberPcPrinter: $auto_remember_pc_printer,
     currentRegister: '$current_register_escaped',
     debugMode: $debug_mode,
     autoSubmitAfterDrawer: $auto_submit_after_drawer,
