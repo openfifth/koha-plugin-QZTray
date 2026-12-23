@@ -20,6 +20,9 @@ along with the comparison links — do not edit the heading or the links by hand
 - Where a payment leaves the page open (`FinePaymentAutoPopup`), the drawer
   button now comes back afterwards. Before, "Commit payment" stayed and the next
   payment did not open the drawer.
+- On Koha versions without bug 44009, answering "Yes" to the change pop-up now
+  closes it. Before, it stayed open on a payment already recorded and only "No"
+  would dismiss it.
 
 ### Changed
 

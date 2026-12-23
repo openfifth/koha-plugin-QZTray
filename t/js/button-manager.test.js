@@ -48,14 +48,19 @@ function setup(opts) {
     original.parentNode = { insertBefore: (node) => inserted.push(node) };
     original.addEventListener('click', () => { state.submits++; });
 
+    // Koha's "change to give" pop-up and its "Yes" button
+    const modal = element();
+    const yes = element();
+    const byId = { confirm_change_form: modal, modal_submit: yes };
     const win = {
+        jQuery: (el) => ({ modal: (action) => { if (el === modal) state.popup = action; } }),
         console: { log() {}, warn() {}, error() {} },
         setTimeout,
         location: { href: 'https://koha.example.org/cgi-bin/koha/' + opts.page },
         qzConfig: { autoSubmitAfterDrawer: opts.autoSubmit ? 1 : 0, currentRegister: '1' },
         document: {
             createElement: element,
-            getElementById: () => null,
+            getElementById: (id) => byId[id] || null,
             querySelector: (selector) => (selector === '#paid' ? { value: state.total } : null),
             querySelectorAll: () => [original]
         }
@@ -82,6 +87,7 @@ function setup(opts) {
 
     return {
         state,
+        pressYes: async () => { yes.click(); await settle(); },
         pressConfirm: async () => { drawerButton.click(); await settle(); },
         pressCommit: async () => { original.click(); await settle(); },
         buttons: () => ({ confirm: shown(drawerButton), commit: shown(original) })
@@ -158,4 +164,14 @@ test('other payment pages are not checked for a POS total', async () => {
     await page.pressConfirm();
 
     assert.equal(page.state.drawerOpens, 1);
+});
+
+// Koha without bug 44009 leaves the pop-up open after "Yes", and with the
+// backdrop made static only "No" would then close it
+test('answering "Yes" to the change pop-up closes it', async () => {
+    const page = setup();
+
+    await page.pressYes();
+
+    assert.equal(page.state.popup, 'hide');
 });

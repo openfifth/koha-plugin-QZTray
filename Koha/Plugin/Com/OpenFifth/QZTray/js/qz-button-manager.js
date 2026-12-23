@@ -62,6 +62,15 @@
             modal.setAttribute('data-bs-backdrop', 'static');
             modal.setAttribute('data-bs-keyboard', 'false');
 
+            // Before bug 44009 Koha leaves the pop-up open after "Yes". Where
+            // the till page stays put, only "No" would then get rid of it
+            var yes = document.getElementById('modal_submit');
+            if (yes) {
+                yes.addEventListener('click', function() {
+                    window.jQuery(modal).modal('hide');
+                });
+            }
+
             if (window.qzConfig && window.qzConfig.debugMode) {
                 console.log('QZ Tray: Change-confirmation modal hardened (static backdrop, no Escape dismiss)');
             }
