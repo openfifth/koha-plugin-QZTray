@@ -323,6 +323,7 @@ test('drawer: with no supported printers the OS default is used', async () => {
     assert.equal(await drawer._getPrinter(), 'HP LaserJet');
 });
 
+// A minimal DOM, and a Bootstrap modal that hides at once
 function renderPicker(printers, options) {
     const { win } = setup();
     const made = [];
@@ -330,6 +331,7 @@ function renderPicker(printers, options) {
         const e = { tag, style: {}, children: [], attrs: {}, listeners: {},
             setAttribute(k, v) { this.attrs[k] = v; },
             appendChild(c) { this.children.push(c); c.parentNode = this; return c; },
+            removeChild(c) { this.children.splice(this.children.indexOf(c), 1); },
             addEventListener(ev, fn) { this.listeners[ev] = fn; },
             focus() {} };
         made.push(e);
@@ -337,13 +339,54 @@ function renderPicker(printers, options) {
     };
     win.document.createElement = el;
     win.document.body = el('body');
+    const modals = [];
+    win.bootstrap = { Modal: function(element, settings) {
+        modals.push(this);
+        this.settings = settings;
+        this.show = () => { this.shown = true; };
+        this.hide = () => element.listeners['hidden.bs.modal']();
+        this.dispose = () => { this.disposed = true; };
+    } };
 
-    new win.QZPrinterPicker().pick(printers, options).catch(() => {});
+    const result = new win.QZPrinterPicker().pick(printers, options);
+    result.catch(() => {});
+    const byClass = (name) => made.filter((e) => (e.className || '').split(' ').includes(name));
+    const button = (text) => made.find((e) => e.tag === 'button' && e.textContent === text);
     return {
+        win, result, byClass, button, modal: modals[0],
         checkbox: made.find((e) => e.tag === 'input'),
+        select: made.find((e) => e.tag === 'select'),
         intro: made.find((e) => e.tag === 'p').textContent
     };
 }
+
+test('picker: is a standard Koha modal', () => {
+    const { byClass, modal, win } = renderPicker(['A', 'B']);
+    for (const part of ['modal', 'modal-dialog', 'modal-content', 'modal-header', 'modal-title', 'btn-close', 'modal-body', 'modal-footer']) {
+        assert.equal(byClass(part).length, 1, part);
+    }
+    assert.equal(modal.shown, true);
+    assert.equal(modal.settings.backdrop, 'static', 'a stray click does not dismiss it');
+    assert.equal(win.document.body.children.length, 1);
+});
+
+test('picker: confirming resolves with the choice and removes the modal', async () => {
+    const { result, button, select, checkbox, modal, win } = renderPicker(['A', 'B']);
+    select.value = 'B';
+    checkbox.checked = true;
+    button('Open drawer').listeners.click();
+    assert.deepEqual({ ...await result }, { printer: 'B', save: true });
+    assert.equal(win.document.body.children.length, 0);
+    assert.equal(modal.disposed, true);
+});
+
+test('picker: closing by the X, Cancel or Escape cancels', async () => {
+    const { result, button, byClass, modal } = renderPicker(['A', 'B']);
+    assert.equal(byClass('btn-close')[0].attrs['data-bs-dismiss'], 'modal');
+    assert.equal(button('Cancel').attrs['data-bs-dismiss'], 'modal');
+    modal.hide(); // what Bootstrap does for any of the three
+    await assert.rejects(result, /PRINTER_SELECTION_CANCELLED/);
+});
 
 test('picker: the "Remember" checkbox is unticked by default', () => {
     const { checkbox, intro } = renderPicker(['A', 'B']);

@@ -20,6 +20,7 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ### Changed
 
+- The printer pop-up is now a standard Koha modal.
 - When a saved printer is missing, staff are asked to choose a supported replacement, even if there is only one, instead of the default printer being used or an error shown.
 
 ### Removed
