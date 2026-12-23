@@ -12,6 +12,8 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-23
+
 ### Changed
 
 - Tills now always report their printers, QZ Tray version and failures. The "Collect till information" setting is gone, so sites that had it turned off start collecting after upgrading. Without a certificate, QZ Tray may ask staff to allow access to the printer list.
@@ -197,7 +199,8 @@ along with the comparison links — do not edit the heading or the links by hand
 - Debug mode for troubleshooting
 - Integration with Koha POS payment workflows
 
-[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.5.2...v1.6.0
 [1.5.2]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.5.0...v1.5.1
