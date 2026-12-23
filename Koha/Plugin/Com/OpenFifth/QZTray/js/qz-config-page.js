@@ -85,14 +85,8 @@
             });
         });
         document.addEventListener('click', function(e) {
-            var target = e.target.closest ? e.target.closest('[data-goto],[data-confirm]') : null;
-            if (!target) {
-                return;
-            }
-            if (target.hasAttribute('data-goto')) {
-                e.preventDefault();
-                document.getElementById(target.getAttribute('data-goto')).click();
-            } else if (!window.confirm(target.getAttribute('data-confirm'))) {
+            var target = e.target.closest ? e.target.closest('[data-confirm]') : null;
+            if (target && !window.confirm(target.getAttribute('data-confirm'))) {
                 e.preventDefault();
             }
         });

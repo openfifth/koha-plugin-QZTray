@@ -12,6 +12,12 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+### Changed
+
+- Tills now always report their printers, QZ Tray version and failures. The "Collect till information" setting is gone, so sites that had it turned off start collecting after upgrading. Without a certificate, QZ Tray may ask staff to allow access to the printer list.
+- Clearer description of "Auto-submit after drawer opens".
+- The certificate and private key hints show a "Present" or "Not uploaded" label again, with the upload and expiry dates on separate lines.
+
 ## [1.6.0] - 2026-12-23
 
 ### Added

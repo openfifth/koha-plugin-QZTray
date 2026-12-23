@@ -67,10 +67,8 @@ The configuration page has two tabs.
 
 ### Settings
 
-- **Collect till information**: tills report their printers, QZ Tray version
-  and failures. This fills the Tills tab.
-- **Auto-submit after drawer opens**: otherwise staff click the confirmation
-  button a second time.
+- **Auto-submit after drawer opens**: don't require staff to confirm the
+  transaction was completed after the till has opened.
 - **Automatically remember the printer for each PC**: lets a till save a choice
   by itself when it has exactly one supported printer.
 - **Connection timeout**: how long to wait for QZ Tray before warning "No till
@@ -82,8 +80,8 @@ The configuration page has two tabs.
 
 ### Tills
 
-With **Collect till information** on, each PC appears as staff use payment
-pages. There is one row per library, register and PC.
+Each PC reports its printers, QZ Tray version and any failures, and appears
+here as staff use payment pages. There is one row per library, register and PC.
 
 - **Printer for this PC** lists the supported printers found on that PC.
   "Automatic" uses the register default, or picks one as below.

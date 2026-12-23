@@ -342,7 +342,7 @@ const bodies = (win, suffix) => win.fetchCalls.filter((c) => c.url.endsWith(suff
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 function diagnosticsSetup(extra) {
-    const s = setup(Object.assign({ config: { collectTillInfo: 1 } }, extra));
+    const s = setup(extra);
     s.win.console = { log() {}, warn() {}, error() {} };
     s.win.navigator = { userAgent: 'test' };
     s.win.location = { pathname: '/pos/pay.pl' };

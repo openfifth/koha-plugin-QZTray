@@ -210,15 +210,6 @@ sub logPrinter {
     try {
         my $plugin = Koha::Plugin::Com::OpenFifth::QZTray->new();
 
-        unless ( $plugin->_collect_enabled ) {
-            return $c->render(
-                json => {
-                    status => 'ignored'
-                },
-                status => 200
-            );
-        }
-
         my $body = $c->validation->param('body');
 
         my $printers = $body->{printers} || [];
@@ -274,18 +265,6 @@ sub logConnection {
 
     try {
         my $plugin = Koha::Plugin::Com::OpenFifth::QZTray->new();
-
-        # Only capture diagnostics when discovery or debug mode is enabled.
-        # This lets an admin turn fleet-wide connection logging on centrally
-        # in plugin config without touching each till.
-        unless ( $plugin->_collect_enabled ) {
-            return $c->render(
-                json => {
-                    status => 'ignored'
-                },
-                status => 200
-            );
-        }
 
         my $body = $c->validation->param('body');
 

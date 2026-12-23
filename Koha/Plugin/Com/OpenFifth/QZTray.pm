@@ -386,7 +386,6 @@ sub configure {
 
             my %store = (
                 debug_mode               => $cgi->param('debug_mode')               ? 1 : 0,
-                collect_till_information => $cgi->param('collect_till_information') ? 1 : 0,
                 auto_submit_after_drawer => $cgi->param('auto_submit_after_drawer') ? 1 : 0,
                 auto_remember_pc_printer => $cgi->param('auto_remember_pc_printer') ? 1 : 0,
                 availability_timeout_ms  => $availability_timeout_ms,
@@ -471,7 +470,6 @@ sub _output_configure {
         certificate_expires_soon => scalar $self->retrieve_data('certificate_expires_soon'),
         certificate_expired      => scalar $self->retrieve_data('certificate_expired'),
         tills                    => $self->_get_till_view,
-        collect                  => $self->_collect_enabled,
         debug_mode               => scalar $self->retrieve_data('debug_mode') || 0,
         auto_submit_after_drawer => scalar $self->retrieve_data('auto_submit_after_drawer') || 0,
         auto_remember_pc_printer => scalar $self->retrieve_data('auto_remember_pc_printer') || 0,
@@ -614,9 +612,8 @@ sub _generate_qz_js {
     # Get current register ID if available
     my $current_register = C4::Context->userenv->{'register_id'} || '';
 
-    # Get debug mode, discovery mode, and auto-submit settings
+    # Get debug mode and auto-submit settings
     my $debug_mode = $self->retrieve_data('debug_mode') || 0;
-    my $collect = $self->_collect_enabled;
     my $auto_submit_after_drawer = $self->retrieve_data('auto_submit_after_drawer') || 0;
     my $availability_timeout_ms = $self->_availability_timeout_ms;
     my $auto_remember_pc_printer = $self->retrieve_data('auto_remember_pc_printer') || 0;
@@ -654,7 +651,6 @@ window.qzConfig = {
     autoRememberPcPrinter: $auto_remember_pc_printer,
     currentRegister: '$current_register_escaped',
     debugMode: $debug_mode,
-    collectTillInfo: $collect,
     autoSubmitAfterDrawer: $auto_submit_after_drawer,
     availabilityTimeoutMs: $availability_timeout_ms,
     printerSupport: JSON.parse('$printer_support_json')
@@ -1149,22 +1145,6 @@ sub migrate_to_encrypted_storage {
             }
         }
     }
-}
-
-=head3 _collect_enabled
-
-Whether tills should report what they see. Falls back to the two switches this
-replaced until the setting has been saved.
-
-=cut
-
-sub _collect_enabled {
-    my ($self) = @_;
-
-    my $collect = $self->retrieve_data('collect_till_information');
-    return $collect ? 1 : 0 if defined $collect;
-
-    return $self->retrieve_data('discovery_mode') || $self->retrieve_data('debug_mode') ? 1 : 0;
 }
 
 =head3 _get_till_records

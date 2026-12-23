@@ -190,18 +190,13 @@
         /**
          * Report a QZ Tray diagnostic failure to the server for fleet-wide
          * visibility. Handles both connection-probe failures and drawer-
-         * operation failures via the `category` field. Only fires when
-         * till information is being collected, so an admin can turn it on
-         * centrally and see which tills are failing (and why) without touching
-         * each machine. Fire-and-forget: never blocks or breaks the caller.
+         * operation failures via the `category` field, so an admin can see which
+         * tills are failing (and why) without touching each machine.
+         * Fire-and-forget: never blocks or breaks the caller.
          *
          * opts: { category, failureType, error, timeoutMs, printer }
          */
         logDiagnostic: function(opts) {
-            if (!window.qzConfig.collectTillInfo) {
-                return;
-            }
-
             opts = opts || {};
             var error = opts.error;
 

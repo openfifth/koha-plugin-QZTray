@@ -89,14 +89,9 @@
                                 <legend>Options</legend>
                                 <ol>
                                     <li>
-                                        <label for="collect_till_information">Collect till information: </label>
-                                        <input type="checkbox" id="collect_till_information" name="collect_till_information" value="1" [% IF collect %]checked="checked"[% END %] />
-                                        <div class="hint">Tills report their printers, QZ Tray version and any failures. This fills the Tills tab.</div>
-                                    </li>
-                                    <li>
                                         <label for="auto_submit_after_drawer">Auto-submit after drawer opens: </label>
                                         <input type="checkbox" id="auto_submit_after_drawer" name="auto_submit_after_drawer" value="1" [% IF auto_submit_after_drawer %]checked="checked"[% END %] />
-                                        <div class="hint">Otherwise staff click the confirmation button again after the drawer opens.</div>
+                                        <div class="hint">Don't require staff to confirm the transaction was completed after the till has opened.</div>
                                     </li>
                                     <li>
                                         <label for="auto_remember_pc_printer">Remember printers automatically: </label>
@@ -128,13 +123,15 @@
                                         <input type="file" name="certificate_upload" id="certificate_upload" accept=".pem,.crt,.txt" [% IF !openssl_available %]disabled="disabled"[% END %] />
                                         <div class="hint">
                                             [% IF certificate_file %]
-                                                A certificate is stored, encrypted.
-                                                [% IF certificate_upload_date %]Uploaded [% certificate_upload_date | $KohaDates %].[% END %]
-                                                [% IF certificate_expiry_date %]Expires [% certificate_expiry_date | $KohaDates %].[% END %]
-                                                [% IF certificate_expired %]<span class="badge text-bg-danger">Expired</span>
-                                                [% ELSIF certificate_expires_soon %]<span class="badge text-bg-warning">Expires soon</span>[% END %]
+                                                <span class="badge text-bg-success">Present</span> Current certificate is securely stored and encrypted.
+                                                [% IF certificate_upload_date %]<br />Uploaded: [% certificate_upload_date | $KohaDates %][% END %]
+                                                [% IF certificate_expiry_date %]
+                                                    <br />Expires: [% certificate_expiry_date | $KohaDates %]
+                                                    [% IF certificate_expired %]<span class="badge text-bg-danger">Expired</span>
+                                                    [% ELSIF certificate_expires_soon %]<span class="badge text-bg-warning">Expires soon</span>[% END %]
+                                                [% END %]
                                             [% ELSE %]
-                                                No certificate uploaded.
+                                                <span class="badge text-bg-danger">Not uploaded</span> No certificate currently uploaded.
                                             [% END %]
                                         </div>
                                     </li>
@@ -143,10 +140,10 @@
                                         <input type="file" name="private_key_upload" id="private_key_upload" accept=".pem,.key" [% IF !openssl_available %]disabled="disabled"[% END %] />
                                         <div class="hint">
                                             [% IF private_key_file %]
-                                                A private key is stored, encrypted.
-                                                [% IF private_key_upload_date %]Uploaded [% private_key_upload_date | $KohaDates %].[% END %]
+                                                <span class="badge text-bg-success">Present</span> Current private key is securely stored and encrypted.
+                                                [% IF private_key_upload_date %]<br />Uploaded: [% private_key_upload_date | $KohaDates %][% END %]
                                             [% ELSE %]
-                                                No private key uploaded.
+                                                <span class="badge text-bg-danger">Not uploaded</span> No private key currently uploaded.
                                             [% END %]
                                         </div>
                                     </li>
@@ -159,13 +156,6 @@
                     </div> <!-- /#settings_panel -->
 
                     <div class="tab-pane" id="tills_panel" role="tabpanel" aria-labelledby="tills-tab">
-                        [% IF !collect %]
-                            <div class="alert alert-info">
-                                Tills are not reporting. Turn on <a href="#settings_panel" data-goto="settings-tab">Collect till information</a>
-                                to see which PCs use each register, their printers and any problems.
-                            </div>
-                        [% END %]
-
                         <div class="qz-filter">
                             <label>Search: <input type="search" id="qz-search" autocomplete="off" /></label>
                             <label><input type="checkbox" id="qz-problems" /> Only show problems</label>
@@ -245,11 +235,7 @@
                                             <td colspan="6">
                                                 <i class="fa fa-info-circle"></i>
                                                 No printers have been discovered for this register yet.
-                                                [% IF collect %]
-                                                    Visit a payment page with this register selected to discover available printers.
-                                                [% ELSE %]
-                                                    Turn on <a href="#settings_panel" data-goto="settings-tab">Collect till information</a> to start discovering them.
-                                                [% END %]
+                                                Visit a payment page with this register selected to discover available printers.
                                             </td>
                                         </tr>
                                     [% END %]

@@ -99,10 +99,8 @@
                         // Ask for an update if this PC's QZ Tray is too old
                         this.checkQZVersion();
 
-                        // Discover and log printers if discovery mode or debug mode is enabled
-                        if (window.qzConfig.collectTillInfo) {
-                            this.discoverPrinters();
-                        }
+                        // Tell the server which printers this PC has
+                        this.discoverPrinters();
                     } else {
                         if (window.qzConfig.debugMode) {
                             console.log('QZ Tray: Skipping button replacement - QZ not available');
@@ -184,13 +182,9 @@
         },
 
         /**
-         * Discover all available printers and log to server (discovery mode or debug mode)
+         * Discover all available printers and log to server
          */
         discoverPrinters: function() {
-            if (!window.qzConfig.collectTillInfo) {
-                return;
-            }
-
             if (window.qzConfig.debugMode) {
                 console.log('QZ Tray: Starting printer discovery');
             }
@@ -232,10 +226,6 @@
          * Log discovered printers to server (internal method)
          */
         _logDiscoveredPrinters: function(printers, qzVersion) {
-            if (!window.qzConfig.collectTillInfo) {
-                return;
-            }
-
             var logUrl = this.config.getApiUrl('/log-printer');
             var registerid = this.config.getCurrentRegister();
 

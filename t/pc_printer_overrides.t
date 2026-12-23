@@ -1,5 +1,5 @@
 use Modern::Perl;
-use Test::More tests => 15;
+use Test::More tests => 14;
 use Test::MockModule;
 use Test::MockObject;
 use JSON::MaybeXS qw(decode_json encode_json);
@@ -136,15 +136,6 @@ subtest 'corrupt stored data is tolerated' => sub {
 
 };
 
-subtest 'collect setting migrates from the old switches' => sub {
-    reset_store();
-    ok( !$plugin->_collect_enabled );
-    $data{debug_mode} = 1;
-    ok( $plugin->_collect_enabled );
-    $data{collect_till_information} = 0;
-    ok( !$plugin->_collect_enabled );
-};
-
 subtest 'reports and forgetting are stored' => sub {
     reset_store();
     my %at = ( branch => 'CPL', register_id => 1, pc_id => 'a3f2a3f2a3f2a3f2' );
@@ -177,7 +168,7 @@ subtest 'settings page values keep their names when nothing is stored yet' => su
     is_deeply(
         [ sort keys %params ],
         [   sort qw(errors certificate_file private_key_file certificate_upload_date private_key_upload_date
-                certificate_expiry_date certificate_expires_soon certificate_expired tills collect debug_mode
+                certificate_expiry_date certificate_expires_soon certificate_expired tills debug_mode
                 auto_submit_after_drawer auto_remember_pc_printer availability_timeout_ms plugin_version
                 openssl_available dependency_warning dependency_message)
         ],
