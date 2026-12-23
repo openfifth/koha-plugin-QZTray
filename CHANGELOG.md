@@ -12,6 +12,20 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+### Fixed
+
+- A Point of sale with a zero total no longer opens the drawer or submits.
+  Koha records nothing for such a sale, and with `FinePaymentAutoPopup` on it
+  showed the till again in a new tab. Staff are told to check the item prices.
+- Where a payment leaves the page open (`FinePaymentAutoPopup`), the drawer
+  button now comes back afterwards. Before, "Commit payment" stayed and the next
+  payment did not open the drawer.
+
+### Changed
+
+- With "Auto-submit after drawer opens" on, payment forms no longer show the
+  "Commit payment" button.
+
 ## [1.7.0] - 2026-12-23
 
 ### Added

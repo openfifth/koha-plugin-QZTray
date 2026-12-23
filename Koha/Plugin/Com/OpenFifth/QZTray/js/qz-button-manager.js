@@ -154,6 +154,7 @@
                 return;
             }
 
+            var self = this;
             var buttonId = this._generateButtonId();
             var originalClasses = originalButton.className || '';
             var originalType = originalButton.type || 'button';
@@ -184,6 +185,17 @@
             // Insert elements before original button
             originalButton.parentNode.insertBefore(statusMessage, originalButton);
             originalButton.parentNode.insertBefore(drawerButton, originalButton);
+
+            // With FinePaymentAutoPopup a payment form submits into a new tab,
+            // so this page stays put: put the drawer button back, ready for the
+            // next sale. (The timeout lets the click submit the form first.)
+            if (originalButton.closest('form')) {
+                originalButton.addEventListener('click', function() {
+                    if (self._isPaymentFormValid(originalButton)) {
+                        setTimeout(function() { self._showDrawerButton(buttonId); }, 0);
+                    }
+                });
+            }
 
             // Store drawer button and status message references
             var buttonData = this.buttonRegistry.get(buttonId);
@@ -257,6 +269,14 @@
                 return;
             }
 
+            // Koha takes a zero total as nothing to pay: it records nothing and
+            // shows the till again, so don't open the drawer or submit
+            if (this._isZeroTotal(buttonData.config)) {
+                this.drawer.messaging.showWarning('The sale total is zero, so nothing would be recorded. ' +
+                    'Check that each item has a price. To open the till without a sale, use "Open cash drawer".');
+                return;
+            }
+
             // Try to acquire transaction lock
             if (!QZTransactionLock.lock()) {
                 console.warn('QZ Tray: Transaction already in progress, ignoring button click');
@@ -306,6 +326,14 @@
                 });
         },
 
+        _isZeroTotal: function(config) {
+            if (!config.totalSelector) {
+                return false;
+            }
+            var field = document.querySelector(config.totalSelector);
+            return !!field && Number(String(field.value).replace(/,/g, '')) === 0;
+        },
+
         /**
          * Validate the payment form associated with a replaced button.
          *
@@ -351,12 +379,27 @@
             return true;
         },
 
+        // Swap Koha's button back for ours
+        _showDrawerButton: function(buttonId) {
+            var buttonData = this.buttonRegistry.get(buttonId);
+            if (!buttonData) {
+                return;
+            }
+            buttonData.original.style.display = 'none';
+            buttonData.drawer.style.display = '';
+        },
+
         /**
-         * Proceed with workflow by hiding drawer button and showing original
+         * Proceed with the workflow: submit Koha's button for the user, or show
+         * it for them to press
          */
         _proceedWithWorkflow: function(buttonData) {
-            buttonData.drawer.style.display = 'none';
-            buttonData.original.style.display = '';
+            // Auto-submitted forms never need Koha's button to be seen
+            var autoSubmit = window.qzConfig && window.qzConfig.autoSubmitAfterDrawer;
+            if (!autoSubmit || !buttonData.original.closest('form')) {
+                buttonData.drawer.style.display = 'none';
+                buttonData.original.style.display = '';
+            }
 
             // Check if auto-submit is enabled
             if (window.qzConfig && window.qzConfig.autoSubmitAfterDrawer) {

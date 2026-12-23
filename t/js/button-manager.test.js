@@ -1,0 +1,161 @@
+'use strict';
+
+// Tests for the drawer buttons that replace Koha's own submit buttons. Run with:
+//
+//   npm run test:js
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const JS_DIR = path.join(__dirname, '..', '..', 'Koha', 'Plugin', 'Com', 'OpenFifth', 'QZTray', 'js');
+
+// Let the drawer promise chain and any zero-length timers finish
+const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+function element() {
+    const listeners = [];
+    return {
+        style: {},
+        className: '',
+        setAttribute() {},
+        addEventListener(type, fn) { if (type === 'click') listeners.push(fn); },
+        click() { listeners.forEach((fn) => fn({ preventDefault() {}, stopPropagation() {} })); },
+        closest: () => null
+    };
+}
+
+/**
+ * A page with one of Koha's payment buttons, replaced by the plugin.
+ *
+ * @param {object}  opts
+ * @param {string}  opts.page       script the page is served by
+ * @param {boolean} opts.autoSubmit the auto-submit setting
+ * @param {boolean} opts.inForm     whether Koha's button sits in a form
+ * @param {string}  opts.total      value of the POS "Total" field
+ */
+function setup(opts) {
+    opts = Object.assign({ page: 'pos/pay.pl', autoSubmit: false, inForm: true, total: '1.50' }, opts);
+    const state = { drawerOpens: 0, submits: 0, warnings: [], valid: true, total: opts.total };
+    const inserted = [];
+
+    const form = { reportValidity: () => state.valid, querySelectorAll: () => [] };
+    const original = element();
+    original.type = 'submit';
+    original.closest = () => (opts.inForm ? form : null);
+    original.parentNode = { insertBefore: (node) => inserted.push(node) };
+    original.addEventListener('click', () => { state.submits++; });
+
+    const win = {
+        console: { log() {}, warn() {}, error() {} },
+        setTimeout,
+        location: { href: 'https://koha.example.org/cgi-bin/koha/' + opts.page },
+        qzConfig: { autoSubmitAfterDrawer: opts.autoSubmit ? 1 : 0, currentRegister: '1' },
+        document: {
+            createElement: element,
+            getElementById: () => null,
+            querySelector: (selector) => (selector === '#paid' ? { value: state.total } : null),
+            querySelectorAll: () => [original]
+        }
+    };
+    win.window = win;
+    vm.createContext(win);
+    for (const f of ['qz-transaction-lock.js', 'qz-page-detector.js', 'qz-button-manager.js']) {
+        vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), win, { filename: f });
+    }
+
+    const drawer = {
+        availability: { isAvailable: () => true },
+        messaging: { showWarning: (message) => state.warnings.push(message) },
+        openDrawer: () => { state.drawerOpens++; return Promise.resolve(); }
+    };
+    const detector = new win.QZPageDetector();
+    // One config per page is enough: every selector resolves to the one fake button
+    const configs = detector.detectCurrentPage().slice(0, 1);
+    detector.detectCurrentPage = () => configs;
+    new win.QZButtonManager(drawer, detector).initialize();
+
+    const drawerButton = inserted[1];
+    const shown = (el) => el.style.display !== 'none';
+
+    return {
+        state,
+        pressConfirm: async () => { drawerButton.click(); await settle(); },
+        pressCommit: async () => { original.click(); await settle(); },
+        buttons: () => ({ confirm: shown(drawerButton), commit: shown(original) })
+    };
+}
+
+test('the drawer button comes back after a payment is committed', async () => {
+    const page = setup();
+
+    await page.pressConfirm();
+    assert.deepEqual(page.buttons(), { confirm: false, commit: true });
+
+    await page.pressCommit();
+    assert.deepEqual(page.buttons(), { confirm: true, commit: false });
+});
+
+test('auto-submit never shows "Commit payment", and each sale opens the drawer', async () => {
+    const page = setup({ autoSubmit: true });
+
+    await page.pressConfirm();
+    assert.deepEqual(page.buttons(), { confirm: true, commit: false });
+
+    await page.pressConfirm();
+    assert.equal(page.state.drawerOpens, 2);
+    assert.equal(page.state.submits, 2);
+});
+
+test('an invalid form keeps "Commit payment", so the drawer is not opened again', async () => {
+    const page = setup();
+    await page.pressConfirm();
+
+    page.state.valid = false;
+    await page.pressCommit();
+
+    assert.deepEqual(page.buttons(), { confirm: false, commit: true });
+});
+
+test('cashup buttons outside a form are left as they were', async () => {
+    const page = setup({ page: 'pos/register.pl', autoSubmit: true, inForm: false });
+
+    await page.pressConfirm();
+
+    assert.deepEqual(page.buttons(), { confirm: false, commit: true });
+});
+
+for (const total of ['0.00', '']) {
+    test(`a POS sale totalling "${total}" opens no drawer and is not submitted`, async () => {
+        const page = setup({ autoSubmit: true, total });
+
+        await page.pressConfirm();
+
+        assert.equal(page.state.drawerOpens, 0);
+        assert.equal(page.state.submits, 0);
+        assert.equal(page.state.warnings.length, 1);
+        assert.match(page.state.warnings[0], /total is zero/);
+        assert.deepEqual(page.buttons(), { confirm: true, commit: false });
+    });
+}
+
+test('a corrected total goes through, including one with a thousands separator', async () => {
+    const page = setup({ autoSubmit: true, total: '0.00' });
+    await page.pressConfirm();
+
+    page.state.total = '1,250.00';
+    await page.pressConfirm();
+
+    assert.equal(page.state.drawerOpens, 1);
+    assert.equal(page.state.submits, 1);
+});
+
+test('other payment pages are not checked for a POS total', async () => {
+    const page = setup({ page: 'members/paycollect.pl', autoSubmit: true, total: '0.00' });
+
+    await page.pressConfirm();
+
+    assert.equal(page.state.drawerOpens, 1);
+});

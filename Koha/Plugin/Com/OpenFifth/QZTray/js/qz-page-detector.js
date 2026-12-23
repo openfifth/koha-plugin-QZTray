@@ -13,7 +13,8 @@
                 selector: '#submitbutton',
                 drawerButtonText: 'Confirm',
                 originalButtonText: 'Commit payment',
-                description: 'POS Payment Confirmation'
+                description: 'POS Payment Confirmation',
+                totalSelector: '#paid'  // Koha records nothing for a zero total
             },
             {
                 urlPattern: 'pos/register.pl',
