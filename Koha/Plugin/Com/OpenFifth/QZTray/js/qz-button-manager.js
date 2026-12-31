@@ -354,6 +354,11 @@
             var messaging = this.drawer.messaging;
             var sale = window.jQuery(config.saleTableSelector).DataTable();
 
+            if (window.qzConfig.blockZeroSales) {
+                messaging.showWarning('The sale total is zero, so nothing would be recorded. ' +
+                    'Check that each item has a price.');
+                return;
+            }
             if (!sale.rows().count()) {
                 messaging.showWarning('There are no items in the sale.');
                 return;

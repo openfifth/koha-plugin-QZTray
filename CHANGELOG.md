@@ -12,6 +12,10 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+### Added
+
+- A "Block zero-total sales" setting, off by default.
+
 ## [1.7.2] - 2026-12-31
 
 ### Fixed

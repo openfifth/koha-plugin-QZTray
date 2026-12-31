@@ -37,9 +37,10 @@ function element() {
  * @param {string}  opts.total      value of the POS "Total" field
  * @param {string}  opts.tendered   value of the POS "Amount being paid" field
  * @param {number}  opts.items      number of lines in the POS sale
+ * @param {boolean} opts.block      the "block zero-total sales" setting
  */
 function setup(opts) {
-    opts = Object.assign({ page: 'pos/pay.pl', autoSubmit: false, inForm: true, total: '1.50', tendered: '0', items: 1 }, opts);
+    opts = Object.assign({ page: 'pos/pay.pl', autoSubmit: false, inForm: true, total: '1.50', tendered: '0', items: 1, block: false }, opts);
     const state = { drawerOpens: 0, submits: 0, warnings: [], successes: [], valid: true,
         total: opts.total, items: opts.items, drawerError: null };
     const tendered = { value: opts.tendered };
@@ -69,7 +70,8 @@ function setup(opts) {
         console: { log() {}, warn() {}, error() {} },
         setTimeout,
         location: { href: 'https://koha.example.org/cgi-bin/koha/' + opts.page },
-        qzConfig: { autoSubmitAfterDrawer: opts.autoSubmit ? 1 : 0, currentRegister: '1' },
+        qzConfig: { autoSubmitAfterDrawer: opts.autoSubmit ? 1 : 0, currentRegister: '1',
+            blockZeroSales: opts.block ? 1 : 0 },
         document: {
             createElement: element,
             getElementById: (id) => byId[id] || null,
@@ -171,6 +173,17 @@ for (const autoSubmit of [true, false]) {
         assert.deepEqual(page.buttons(), { confirm: true, commit: false });
     });
 }
+
+test('with zero-total sales blocked, the drawer stays shut and the sale stays', async () => {
+    const page = setup({ autoSubmit: true, total: '0.00', block: true });
+
+    await page.pressConfirm();
+
+    assert.equal(page.state.drawerOpens, 0);
+    assert.equal(page.state.submits, 0);
+    assert.equal(page.state.items, 1);
+    assert.match(page.state.warnings[0], /total is zero/);
+});
 
 test('a zero sale with money tendered is stopped, as a price is probably missing', async () => {
     const page = setup({ autoSubmit: true, total: '0.00', tendered: '5.00' });

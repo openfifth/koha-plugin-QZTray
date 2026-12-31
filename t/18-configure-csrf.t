@@ -62,6 +62,9 @@ is( $saved->{redirected},                          1, 'POST op=cud-save is a sav
 is( scalar @{ $saved->{stored} },                  1, 'stored once' );
 is( $saved->{stored}[0]{auto_submit_after_drawer}, 1, 'with the submitted value' );
 
+is( $saved->{stored}[0]{block_zero_sales}, 0, 'zero sales are allowed if the option is left out' );
+is( run_configure( 'POST', 'op=cud-save&block_zero_sales=1' )->{stored}[0]{block_zero_sales}, 1, 'blocking is saved' );
+
 my $forgot = run_configure( 'POST', 'op=cud-forget%7CCPL%7C1%7Cpc1' );
 is_deeply( $forgot->{forgotten}, [ [ 'CPL', 1, 'pc1' ] ], 'POST op=cud-forget forgets that PC' );
 is_deeply( $forgot->{stored},    [],                      'without saving anything else' );
@@ -69,7 +72,8 @@ is_deeply( $forgot->{stored},    [],                      'without saving anythi
 my $repeated = run_configure( 'POST', 'op=cud-save&debug_mode=1&debug_mode=injected&debug_mode=value' );
 is_deeply(
     [ sort keys %{ $repeated->{stored}[0] } ],
-    [ sort qw(debug_mode auto_submit_after_drawer availability_timeout_ms restrict_printer_saving) ],
+    [ sort qw(debug_mode auto_submit_after_drawer availability_timeout_ms restrict_printer_saving
+            block_zero_sales) ],
     'a repeated parameter adds no extra keys'
 );
 

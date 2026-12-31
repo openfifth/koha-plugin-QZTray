@@ -69,6 +69,10 @@ The configuration page has two tabs.
 
 - **Auto-submit after drawer opens**: don't require staff to confirm the
   transaction was completed after the till has opened.
+- **Block zero-total sales** (off by default): when off, a Point of sale
+  totalling zero opens the drawer and clears the sale without submitting it, so
+  Koha records nothing. A zero total with money entered as paid, or with no
+  items, is always stopped. When on, every zero total is stopped.
 - **Only supervisors can save printer choices** (off by default): limits
   remembering and changing the printer at a till to staff with the "Add and
   remove cash registers" or "Configure plugins" permission.
