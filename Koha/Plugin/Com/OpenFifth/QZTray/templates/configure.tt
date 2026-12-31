@@ -99,6 +99,15 @@
                                         <div class="hint">When unticked, a Point of sale totalling zero opens the drawer and clears the sale. Tick this if a zero total is always a mistake here.</div>
                                     </li>
                                     <li>
+                                        <label for="drawer_button">"Open cash drawer" button: </label>
+                                        <select id="drawer_button" name="drawer_button">
+                                            <option value="normal" [% IF drawer_button == 'normal' %]selected="selected"[% END %]>Normal</option>
+                                            <option value="small" [% IF drawer_button == 'small' %]selected="selected"[% END %]>Small</option>
+                                            <option value="hidden" [% IF drawer_button == 'hidden' %]selected="selected"[% END %]>Hidden</option>
+                                        </select>
+                                        <div class="hint">On the Point of sale page. Custom CSS that hides the button overrides this.</div>
+                                    </li>
+                                    <li>
                                         <label for="restrict_printer_saving">Only supervisors can save printer choices: </label>
                                         <input type="checkbox" id="restrict_printer_saving" name="restrict_printer_saving" value="1" [% IF restrict_printer_saving %]checked="checked"[% END %] />
                                         <div class="hint">Supervisors are staff who can add and remove cash registers or configure plugins. Only they can remember or change the printer at a till.</div>

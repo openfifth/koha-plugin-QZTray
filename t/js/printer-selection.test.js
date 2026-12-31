@@ -709,3 +709,33 @@ test('settings page: browsers must not restore old dropdown values on reload', (
     const template = fs.readFileSync(path.join(JS_DIR, '..', 'templates', 'configure.tt'), 'utf8');
     assert.match(template, /<form[^>]*id="qz-config"[^>]*autocomplete="off"/);
 });
+
+function toolbar(config) {
+    const { win, drawer } = setup({ config });
+    const el = () => ({ children: [], setAttribute() {}, addEventListener() {},
+        appendChild(c) { this.children.push(c); }, insertBefore(c) { this.children.unshift(c); } });
+    win.document.createElement = el;
+    win.document.createTextNode = () => ({});
+    vm.runInContext(fs.readFileSync(path.join(JS_DIR, 'qz-pos-toolbar.js'), 'utf8'), win);
+    return { win, drawer, bar: new win.QZPosToolbar(drawer) };
+}
+
+test('toolbar: a hidden "Open cash drawer" button leaves "Change printer"', () => {
+    const buttons = toolbar({ drawerButton: 'hidden' }).bar._createToolbarElement().children;
+    assert.deepEqual(buttons.map((b) => b.id), ['qz-change-printer']);
+});
+
+test('toolbar: with no buttons to show, none is added to the page', () => {
+    const { win, bar } = toolbar({ drawerButton: 'hidden', canSavePrinter: 0 });
+    let added = 0;
+    win.document.querySelectorAll = () => [{ textContent: 'Point of sale', parentNode: { insertBefore: () => added++ } }];
+
+    bar._createToolbar();
+
+    assert.equal(added, 0);
+});
+
+test('toolbar: the button can be made small', () => {
+    const button = toolbar({ drawerButton: 'small' }).bar._createToolbarElement().children[0];
+    assert.equal(button.className, 'btn btn-link btn-sm');
+});

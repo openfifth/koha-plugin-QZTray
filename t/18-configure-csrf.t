@@ -65,6 +65,11 @@ is( $saved->{stored}[0]{auto_submit_after_drawer}, 1, 'with the submitted value'
 is( $saved->{stored}[0]{block_zero_sales}, 0, 'zero sales are allowed if the option is left out' );
 is( run_configure( 'POST', 'op=cud-save&block_zero_sales=1' )->{stored}[0]{block_zero_sales}, 1, 'blocking is saved' );
 
+is( $saved->{stored}[0]{drawer_button}, 'normal', 'the button is shown if the option is left out' );
+is( run_configure( 'POST', 'op=cud-save&drawer_button=hidden' )->{stored}[0]{drawer_button}, 'hidden', 'hiding is saved' );
+is( run_configure( 'POST', 'op=cud-save&drawer_button=%3Cscript%3E' )->{stored}[0]{drawer_button},
+    'normal', 'an unknown button style is not stored' );
+
 my $forgot = run_configure( 'POST', 'op=cud-forget%7CCPL%7C1%7Cpc1' );
 is_deeply( $forgot->{forgotten}, [ [ 'CPL', 1, 'pc1' ] ], 'POST op=cud-forget forgets that PC' );
 is_deeply( $forgot->{stored},    [],                      'without saving anything else' );
@@ -73,7 +78,7 @@ my $repeated = run_configure( 'POST', 'op=cud-save&debug_mode=1&debug_mode=injec
 is_deeply(
     [ sort keys %{ $repeated->{stored}[0] } ],
     [ sort qw(debug_mode auto_submit_after_drawer availability_timeout_ms restrict_printer_saving
-            block_zero_sales) ],
+            block_zero_sales drawer_button) ],
     'a repeated parameter adds no extra keys'
 );
 

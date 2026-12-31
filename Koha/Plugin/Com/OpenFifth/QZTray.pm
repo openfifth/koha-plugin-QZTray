@@ -392,6 +392,7 @@ sub configure {
                 restrict_printer_saving  => $cgi->param('restrict_printer_saving') ? 1 : 0,
                 # Each of these defaults to the old behaviour if left out
                 block_zero_sales => $cgi->param('block_zero_sales') ? 1 : 0,
+                drawer_button    => _drawer_button_style( scalar $cgi->param('drawer_button') ),
             );
             # Leave stored printers alone unless the admin changed one
             if ($changed) {
@@ -442,6 +443,11 @@ sub configure {
     }
 }
 
+sub _drawer_button_style {
+    my ($value) = @_;
+    return ( $value // q{} ) =~ /\A(small|hidden)\z/ ? $1 : 'normal';
+}
+
 sub _get_register_printer_mappings {
     my ($self) = @_;
 
@@ -478,6 +484,7 @@ sub _output_configure {
         availability_timeout_ms  => $self->_availability_timeout_ms,
         restrict_printer_saving  => scalar $self->retrieve_data('restrict_printer_saving') || 0,
         block_zero_sales         => scalar $self->retrieve_data('block_zero_sales') || 0,
+        drawer_button            => _drawer_button_style( scalar $self->retrieve_data('drawer_button') ),
         plugin_version           => $VERSION,
         openssl_available        => $openssl_available,
         dependency_warning       => $openssl_available ? 0 : 1,
@@ -621,6 +628,7 @@ sub _generate_qz_js {
     my $auto_submit_after_drawer = $self->retrieve_data('auto_submit_after_drawer') || 0;
     my $availability_timeout_ms = $self->_availability_timeout_ms;
     my $block_zero_sales = $self->retrieve_data('block_zero_sales') ? 1 : 0;
+    my $drawer_button    = _drawer_button_style( scalar $self->retrieve_data('drawer_button') );
 
     my $userenv = C4::Context->userenv;
     my $can_save_printer = $self->_can_save_printer( $userenv ? $userenv->{'id'} : undef );
@@ -660,6 +668,7 @@ window.qzConfig = {
     debugMode: $debug_mode,
     autoSubmitAfterDrawer: $auto_submit_after_drawer,
     blockZeroSales: $block_zero_sales,
+    drawerButton: '$drawer_button',
     availabilityTimeoutMs: $availability_timeout_ms,
     printerSupport: JSON.parse('$printer_support_json')
 };

@@ -170,7 +170,7 @@ subtest 'settings page values keep their names when nothing is stored yet' => su
         [   sort qw(errors certificate_file private_key_file certificate_upload_date private_key_upload_date
                 certificate_expiry_date certificate_expires_soon certificate_expired tills debug_mode
                 auto_submit_after_drawer availability_timeout_ms plugin_version
-                restrict_printer_saving block_zero_sales
+                restrict_printer_saving block_zero_sales drawer_button
                 openssl_available dependency_warning dependency_message)
         ],
         'every value has its own name'

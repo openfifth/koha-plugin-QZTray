@@ -43,6 +43,10 @@
                 return;
             }
 
+            if (window.qzConfig.drawerButton === 'hidden' && !window.qzConfig.canSavePrinter) {
+                return; // nothing to put in it
+            }
+
             // Create toolbar element
             this.toolbarElement = this._createToolbarElement();
 
@@ -75,10 +79,25 @@
             toolbar.id = 'qz-toolbar';
             toolbar.className = 'btn-toolbar';
 
-            // Create "Open cash drawer" button
+            if (window.qzConfig.drawerButton !== 'hidden') {
+                toolbar.appendChild(this._createOpenDrawerButton());
+            }
+
+            if (window.qzConfig.canSavePrinter) {
+                toolbar.appendChild(this._createChangePrinterButton());
+            }
+
+            return toolbar;
+        },
+
+        _createOpenDrawerButton: function() {
+            this.openDrawerClass = window.qzConfig.drawerButton === 'small'
+                ? 'btn btn-link btn-sm'
+                : 'btn btn-default';
+
             this.openDrawerButton = document.createElement('button');
             this.openDrawerButton.type = 'button';
-            this.openDrawerButton.className = 'btn btn-default';
+            this.openDrawerButton.className = this.openDrawerClass;
             this.openDrawerButton.id = 'qz-open-drawer';
 
             // Add icon
@@ -97,13 +116,7 @@
                 return false;
             });
 
-            toolbar.appendChild(this.openDrawerButton);
-
-            if (window.qzConfig.canSavePrinter) {
-                toolbar.appendChild(this._createChangePrinterButton());
-            }
-
-            return toolbar;
+            return this.openDrawerButton;
         },
 
         // Rarely needed, so it sits out of the way on the right
@@ -185,7 +198,7 @@
 
             // Reset to normal state after 2 seconds
             setTimeout(function() {
-                self.openDrawerButton.className = 'btn btn-default';
+                self.openDrawerButton.className = self.openDrawerClass;
                 self.openDrawerButton.innerHTML = '<i class="fa fa-money-bill-alt" aria-hidden="true"></i> Open cash drawer';
                 self.openDrawerButton.disabled = false;
             }, 2000);
