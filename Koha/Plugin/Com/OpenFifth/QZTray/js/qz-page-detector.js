@@ -14,7 +14,9 @@
                 drawerButtonText: 'Confirm',
                 originalButtonText: 'Commit payment',
                 description: 'POS Payment Confirmation',
-                totalSelector: '#paid'  // Koha records nothing for a zero total
+                totalSelector: '#paid', // Koha records nothing for a zero total
+                tenderedSelector: '#tendered',
+                saleTableSelector: '#sale'
             },
             {
                 urlPattern: 'pos/register.pl',

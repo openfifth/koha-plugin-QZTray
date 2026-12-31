@@ -12,6 +12,13 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+### Fixed
+
+- A Point of sale totalling zero opens the drawer again, for sites that sell a
+  free item to open the till. The sale is cleared and not submitted, so Koha
+  records nothing and no new tab opens. If money has been entered as paid, the
+  drawer stays shut and staff are asked to check the item prices.
+
 ## [1.7.1] - 2026-12-23
 
 ### Fixed

@@ -279,10 +279,9 @@
             }
 
             // Koha takes a zero total as nothing to pay: it records nothing and
-            // shows the till again, so don't open the drawer or submit
+            // shows the till again, so never submit one
             if (this._isZeroTotal(buttonData.config)) {
-                this.drawer.messaging.showWarning('The sale total is zero, so nothing would be recorded. ' +
-                    'Check that each item has a price. To open the till without a sale, use "Open cash drawer".');
+                this._handleZeroSale(buttonData);
                 return;
             }
 
@@ -336,11 +335,58 @@
         },
 
         _isZeroTotal: function(config) {
-            if (!config.totalSelector) {
-                return false;
+            return !!config.totalSelector && this._amount(config.totalSelector) === 0;
+        },
+
+        // The value of a money field, or null if the page has no such field
+        _amount: function(selector) {
+            var field = document.querySelector(selector);
+            return field ? Number(String(field.value).replace(/,/g, '')) : null;
+        },
+
+        /**
+         * A sale totalling zero is how staff open the till without taking money:
+         * open the drawer and clear the sale, without submitting it. With money
+         * tendered, or nothing in the sale, it is more likely a mistake.
+         */
+        _handleZeroSale: function(buttonData) {
+            var config = buttonData.config;
+            var messaging = this.drawer.messaging;
+            var sale = window.jQuery(config.saleTableSelector).DataTable();
+
+            if (!sale.rows().count()) {
+                messaging.showWarning('There are no items in the sale.');
+                return;
             }
-            var field = document.querySelector(config.totalSelector);
-            return !!field && Number(String(field.value).replace(/,/g, '')) === 0;
+            if (this._amount(config.tenderedSelector) > 0) {
+                messaging.showWarning('The sale total is zero, so nothing would be recorded. ' +
+                    'Check that each item has a price.');
+                return;
+            }
+            if (!QZTransactionLock.lock()) {
+                return;
+            }
+
+            buttonData.drawer.disabled = true;
+
+            this.drawer.openDrawer()
+                .then(function() {
+                    // Empty the sale as Koha does after a payment. Redrawing
+                    // the table resets the total and the change
+                    document.querySelector(config.tenderedSelector).value = '';
+                    sale.clear().draw();
+                    messaging.showSuccess('Cash drawer opened. Nothing was recorded.');
+                })
+                .catch(function(error) {
+                    console.error('QZ Tray: Drawer operation failed:', error);
+                    if (!error || error.message !== 'PRINTER_SELECTION_CANCELLED') {
+                        messaging.showWarning('The cash drawer could not be opened. Nothing was recorded.');
+                    }
+                })
+                .finally(function() {
+                    QZTransactionLock.unlock();
+                    buttonData.drawer.disabled = false;
+                });
         },
 
         /**

@@ -35,10 +35,19 @@ function element() {
  * @param {boolean} opts.autoSubmit the auto-submit setting
  * @param {boolean} opts.inForm     whether Koha's button sits in a form
  * @param {string}  opts.total      value of the POS "Total" field
+ * @param {string}  opts.tendered   value of the POS "Amount being paid" field
+ * @param {number}  opts.items      number of lines in the POS sale
  */
 function setup(opts) {
-    opts = Object.assign({ page: 'pos/pay.pl', autoSubmit: false, inForm: true, total: '1.50' }, opts);
-    const state = { drawerOpens: 0, submits: 0, warnings: [], valid: true, total: opts.total };
+    opts = Object.assign({ page: 'pos/pay.pl', autoSubmit: false, inForm: true, total: '1.50', tendered: '0', items: 1 }, opts);
+    const state = { drawerOpens: 0, submits: 0, warnings: [], successes: [], valid: true,
+        total: opts.total, items: opts.items, drawerError: null };
+    const tendered = { value: opts.tendered };
+    // Koha's DataTable of the items being sold
+    const saleTable = {
+        rows: () => ({ count: () => state.items }),
+        clear: () => ({ draw: () => { state.items = 0; } })
+    };
     const inserted = [];
 
     const form = { reportValidity: () => state.valid, querySelectorAll: () => [] };
@@ -53,7 +62,10 @@ function setup(opts) {
     const yes = element();
     const byId = { confirm_change_form: modal, modal_submit: yes };
     const win = {
-        jQuery: (el) => ({ modal: (action) => { if (el === modal) state.popup = action; } }),
+        jQuery: (el) => ({
+            modal: (action) => { if (el === modal) state.popup = action; },
+            DataTable: el === '#sale' ? () => saleTable : undefined
+        }),
         console: { log() {}, warn() {}, error() {} },
         setTimeout,
         location: { href: 'https://koha.example.org/cgi-bin/koha/' + opts.page },
@@ -61,7 +73,10 @@ function setup(opts) {
         document: {
             createElement: element,
             getElementById: (id) => byId[id] || null,
-            querySelector: (selector) => (selector === '#paid' ? { value: state.total } : null),
+            querySelector: (selector) => {
+                if (selector === '#paid') return { value: state.total };
+                return selector === '#tendered' ? tendered : null;
+            },
             querySelectorAll: () => [original]
         }
     };
@@ -73,8 +88,14 @@ function setup(opts) {
 
     const drawer = {
         availability: { isAvailable: () => true },
-        messaging: { showWarning: (message) => state.warnings.push(message) },
-        openDrawer: () => { state.drawerOpens++; return Promise.resolve(); }
+        messaging: {
+            showWarning: (message) => state.warnings.push(message),
+            showSuccess: (message) => state.successes.push(message)
+        },
+        openDrawer: () => {
+            state.drawerOpens++;
+            return state.drawerError ? Promise.reject(state.drawerError) : Promise.resolve();
+        }
     };
     const detector = new win.QZPageDetector();
     // One config per page is enough: every selector resolves to the one fake button
@@ -87,6 +108,7 @@ function setup(opts) {
 
     return {
         state,
+        tendered,
         pressYes: async () => { yes.click(); await settle(); },
         pressConfirm: async () => { drawerButton.click(); await settle(); },
         pressCommit: async () => { original.click(); await settle(); },
@@ -133,22 +155,74 @@ test('cashup buttons outside a form are left as they were', async () => {
     assert.deepEqual(page.buttons(), { confirm: false, commit: true });
 });
 
-for (const total of ['0.00', '']) {
-    test(`a POS sale totalling "${total}" opens no drawer and is not submitted`, async () => {
-        const page = setup({ autoSubmit: true, total });
+// "Open till" sales: Koha records nothing for a zero total, so the drawer is
+// opened here and the form is never submitted
+for (const autoSubmit of [true, false]) {
+    test(`a zero sale opens the drawer and clears the sale (auto-submit ${autoSubmit})`, async () => {
+        const page = setup({ autoSubmit, total: '0.00', tendered: '0.00' });
 
         await page.pressConfirm();
 
-        assert.equal(page.state.drawerOpens, 0);
+        assert.equal(page.state.drawerOpens, 1);
         assert.equal(page.state.submits, 0);
-        assert.equal(page.state.warnings.length, 1);
-        assert.match(page.state.warnings[0], /total is zero/);
+        assert.equal(page.state.items, 0);
+        assert.equal(page.tendered.value, '');
+        assert.match(page.state.successes[0], /Nothing was recorded/);
         assert.deepEqual(page.buttons(), { confirm: true, commit: false });
     });
 }
 
-test('a corrected total goes through, including one with a thousands separator', async () => {
+test('a zero sale with money tendered is stopped, as a price is probably missing', async () => {
+    const page = setup({ autoSubmit: true, total: '0.00', tendered: '5.00' });
+
+    await page.pressConfirm();
+
+    assert.equal(page.state.drawerOpens, 0);
+    assert.equal(page.state.submits, 0);
+    assert.equal(page.state.items, 1);
+    assert.match(page.state.warnings[0], /price/);
+});
+
+test('a sale with no items opens no drawer and is not submitted', async () => {
+    const page = setup({ autoSubmit: true, total: '0.00', items: 0 });
+
+    await page.pressConfirm();
+
+    assert.equal(page.state.drawerOpens, 0);
+    assert.equal(page.state.submits, 0);
+    assert.match(page.state.warnings[0], /no items/);
+});
+
+test('a zero sale is kept if the drawer fails to open, and can be retried', async () => {
     const page = setup({ autoSubmit: true, total: '0.00' });
+    page.state.drawerError = new Error('Unable to find printer');
+
+    await page.pressConfirm();
+
+    assert.equal(page.state.items, 1);
+    assert.equal(page.state.submits, 0);
+    assert.equal(page.state.successes.length, 0);
+    assert.match(page.state.warnings[0], /could not be opened/);
+
+    page.state.drawerError = null;
+    await page.pressConfirm();
+
+    assert.equal(page.state.drawerOpens, 2);
+    assert.equal(page.state.items, 0);
+});
+
+test('closing the printer pop-up leaves a zero sale alone, without a warning', async () => {
+    const page = setup({ total: '0.00' });
+    page.state.drawerError = new Error('PRINTER_SELECTION_CANCELLED');
+
+    await page.pressConfirm();
+
+    assert.equal(page.state.items, 1);
+    assert.equal(page.state.warnings.length, 0);
+});
+
+test('a corrected total goes through, including one with a thousands separator', async () => {
+    const page = setup({ autoSubmit: true, total: '0.00', tendered: '1,250.00' });
     await page.pressConfirm();
 
     page.state.total = '1,250.00';
