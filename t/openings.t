@@ -1,5 +1,5 @@
 use Modern::Perl;
-use Test::More tests => 5;
+use Test::More tests => 6;
 use Test::MockModule;
 use Test::MockObject;
 use JSON::MaybeXS qw(decode_json);
@@ -128,5 +128,42 @@ subtest 'the route needs permission to take payments' => sub {
     is_deeply(
         $spec->{'/record-opening'}{post}{'x-koha-authorization'}{permissions},
         { catalogue => '1', cash_management => 'takepayment' }
+    );
+};
+
+subtest 'the payment types offered on the configuration page' => sub {
+    plan tests => 1;
+    require Koha::Plugin::Com::OpenFifth::QZTray;
+
+    my $value = sub {
+        my %v = @_;
+        my $av = Test::MockObject->new;
+        $av->mock( authorised_value => sub { $v{code} } );
+        $av->mock( lib              => sub { $v{lib} } );
+        return $av;
+    };
+    my $avs = Test::MockModule->new('Koha::AuthorisedValues');
+    $avs->mock(
+        search => sub {
+            my $list = Test::MockObject->new;
+            $list->mock(
+                as_list => sub {
+                    ( $value->( code => 'CARD', lib => 'Card' ), $value->( code => 'CASH', lib => 'Cash' ),
+                        $value->( code => 'SIP00', lib => 'SIP cash' ) );
+                }
+            );
+            return $list;
+        }
+    );
+    my $mock = Test::MockModule->new('Koha::Plugin::Com::OpenFifth::QZTray');
+    $mock->mock( retrieve_data => sub { $_[1] eq 'no_drawer_payment_types' ? '["CARD"]' : undef } );
+
+    is_deeply(
+        Koha::Plugin::Com::OpenFifth::QZTray->new->_get_payment_type_view,
+        [   { code => 'CARD', label => 'Card', opens => 0 },
+            { code => 'CASH', label => 'Cash', opens => 1 },
+            { code => 'AC',   label => 'Account credit (refunds)', opens => 1 },
+        ],
+        'SIP types are left out, as staff cannot pick them'
     );
 };

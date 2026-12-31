@@ -12,6 +12,12 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+### Added
+
+- A choice of which payment types open the drawer, for payments, refunds and
+  payouts. All do unless unticked. The drawer still opens when there is change
+  to give.
+
 ## [1.8.0] - 2026-12-31
 
 ### Added

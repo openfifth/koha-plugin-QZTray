@@ -162,6 +162,7 @@ subtest 'settings page values keep their names when nothing is stored yet' => su
     $plugin_mock->mock( get_template            => sub { $template } );
     $plugin_mock->mock( output_html             => sub { } );
     $plugin_mock->mock( _get_till_view          => sub { ['view'] } );
+    $plugin_mock->mock( _get_payment_type_view  => sub { [] } );
 
     $plugin->_output_configure( 1, {} );
 
@@ -171,7 +172,7 @@ subtest 'settings page values keep their names when nothing is stored yet' => su
                 certificate_expiry_date certificate_expires_soon certificate_expired tills debug_mode
                 auto_submit_after_drawer availability_timeout_ms plugin_version
                 restrict_printer_saving block_zero_sales drawer_button record_drawer_openings
-                openssl_available dependency_warning dependency_message)
+                openssl_available dependency_warning dependency_message payment_types)
         ],
         'every value has its own name'
     );

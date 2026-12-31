@@ -77,6 +77,11 @@ is_deeply(
 my $odd = run_configure( 'POST', 'op=cud-save&drawer_button=%3Cscript%3E' );
 is( $odd->{stored}[0]{drawer_button}, 'normal', 'an unknown button style is not stored' );
 
+my $types = run_configure( 'POST',
+    'op=cud-save&known_payment_type=CASH&known_payment_type=CARD&known_payment_type=AC&drawer_payment_type=CASH' );
+is( $types->{stored}[0]{no_drawer_payment_types}, '["CARD","AC"]', 'the unticked payment types are saved' );
+ok( !exists $saved->{stored}[0]{no_drawer_payment_types}, 'left alone by a form without the list' );
+
 my $forgot = run_configure( 'POST', 'op=cud-forget%7CCPL%7C1%7Cpc1' );
 is_deeply( $forgot->{forgotten}, [ [ 'CPL', 1, 'pc1' ] ], 'POST op=cud-forget forgets that PC' );
 is_deeply( $forgot->{stored},    [],                      'without saving anything else' );

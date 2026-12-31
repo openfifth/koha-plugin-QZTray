@@ -77,6 +77,10 @@ The configuration page has two tabs.
   that hides the button, as it overrides this.
 - **Record openings without a payment** (off by default): see
   [Drawer openings](#drawer-openings).
+- **Payment types that open the drawer** (all by default): for payments,
+  refunds and payouts. For an unticked type, "Confirm" submits straight away.
+  The drawer still opens when there is change to give, for a zero-total sale and
+  from the "Open cash drawer" button.
 - **Only supervisors can save printer choices** (off by default): limits
   remembering and changing the printer at a till to staff with the "Add and
   remove cash registers" or "Configure plugins" permission.

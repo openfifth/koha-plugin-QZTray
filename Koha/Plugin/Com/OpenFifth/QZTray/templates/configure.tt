@@ -131,6 +131,20 @@
                             </fieldset>
 
                             <fieldset class="rows">
+                                <legend>Payment types that open the drawer</legend>
+                                <p class="hint">For payments, refunds and payouts. The drawer always opens when there is change to give, for a zero-total sale and from the "Open cash drawer" button.</p>
+                                <ol>
+                                    [% FOREACH type IN payment_types %]
+                                        <li>
+                                            <label for="drawer_type_[% loop.count | html %]">[% type.label | html %]: </label>
+                                            <input type="checkbox" id="drawer_type_[% loop.count | html %]" name="drawer_payment_type" value="[% type.code | html %]" [% IF type.opens %]checked="checked"[% END %] />
+                                            <input type="hidden" name="known_payment_type" value="[% type.code | html %]" />
+                                        </li>
+                                    [% END %]
+                                </ol>
+                            </fieldset>
+
+                            <fieldset class="rows">
                                 <legend>Certificate</legend>
                                 <p class="hint">Without a certificate QZ Tray asks staff to allow each connection. Upload one for silent operation.</p>
                                 [% IF !openssl_available %]

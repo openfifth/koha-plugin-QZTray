@@ -39,9 +39,13 @@ function element() {
  * @param {number}  opts.items      number of lines in the POS sale
  * @param {boolean} opts.block      the "block zero-total sales" setting
  * @param {string}  opts.record     what recording an opening comes to
+ * @param {string}  opts.type       selected payment type
+ * @param {string}  opts.field      name of the payment type dropdown
+ * @param {Array}   opts.noDrawer   payment types set not to open the drawer
  */
 function setup(opts) {
-    opts = Object.assign({ page: 'pos/pay.pl', autoSubmit: false, inForm: true, total: '1.50', tendered: '0', items: 1, block: false, record: 'off' }, opts);
+    opts = Object.assign({ page: 'pos/pay.pl', autoSubmit: false, inForm: true, total: '1.50', tendered: '0', items: 1, block: false, record: 'off',
+        type: 'CASH', field: 'payment_type', noDrawer: [] }, opts);
     const state = { drawerOpens: 0, sources: [], submits: 0, warnings: [], successes: [], valid: true,
         total: opts.total, items: opts.items, drawerError: null };
     const tendered = { value: opts.tendered };
@@ -52,7 +56,15 @@ function setup(opts) {
     };
     const inserted = [];
 
-    const form = { reportValidity: () => state.valid, querySelectorAll: () => [] };
+    const form = {
+        reportValidity: () => state.valid,
+        querySelectorAll: () => [],
+        querySelector: (selector) => {
+            if (selector.includes(`select[name="${opts.field}"]`)) return { value: opts.type };
+            if (selector === '[name="paid"]') return { value: state.total };
+            return selector === '[name="tendered"]' ? tendered : null;
+        }
+    };
     const original = element();
     original.type = 'submit';
     original.closest = () => (opts.inForm ? form : null);
@@ -72,7 +84,7 @@ function setup(opts) {
         setTimeout,
         location: { href: 'https://koha.example.org/cgi-bin/koha/' + opts.page },
         qzConfig: { autoSubmitAfterDrawer: opts.autoSubmit ? 1 : 0, currentRegister: '1',
-            blockZeroSales: opts.block ? 1 : 0 },
+            blockZeroSales: opts.block ? 1 : 0, noDrawerPaymentTypes: opts.noDrawer },
         document: {
             createElement: element,
             getElementById: (id) => byId[id] || null,
@@ -283,3 +295,63 @@ test('answering "Yes" to the change pop-up closes it', async () => {
 
     assert.equal(page.state.popup, 'hide');
 });
+
+// Which payment types open the drawer
+for (const autoSubmit of [true, false]) {
+    test(`an unticked payment type is submitted without the drawer (auto-submit ${autoSubmit})`, async () => {
+        const page = setup({ autoSubmit, type: 'CARD', noDrawer: ['CARD'], tendered: '1.50' });
+
+        await page.pressConfirm();
+
+        assert.equal(page.state.drawerOpens, 0);
+        assert.equal(page.state.submits, 1);
+        assert.deepEqual(page.buttons(), { confirm: true, commit: false });
+    });
+}
+
+test('a ticked payment type still opens the drawer', async () => {
+    const page = setup({ autoSubmit: true, type: 'CASH', noDrawer: ['CARD'] });
+
+    await page.pressConfirm();
+
+    assert.equal(page.state.drawerOpens, 1);
+    assert.equal(page.state.submits, 1);
+});
+
+test('with change to give, the drawer opens whatever the payment type', async () => {
+    const page = setup({ autoSubmit: true, type: 'CARD', noDrawer: ['CARD'], tendered: '5.00' });
+
+    await page.pressConfirm();
+
+    assert.equal(page.state.drawerOpens, 1);
+});
+
+test('a zero sale opens the drawer whatever the payment type', async () => {
+    const page = setup({ type: 'CARD', noDrawer: ['CARD'], total: '0.00' });
+
+    await page.pressConfirm();
+
+    assert.equal(page.state.drawerOpens, 1);
+    assert.equal(page.state.submits, 0);
+});
+
+test('an invalid form is not submitted for an unticked type', async () => {
+    const page = setup({ type: 'CARD', noDrawer: ['CARD'] });
+    page.state.valid = false;
+
+    await page.pressConfirm();
+
+    assert.equal(page.state.submits, 0);
+});
+
+for (const [what, pageName, field] of [['payout', 'members/boraccount.pl', 'payout_type'],
+    ['refund', 'pos/register.pl', 'refund_type']]) {
+    test(`a ${what} of an unticked type does not open the drawer`, async () => {
+        const page = setup({ page: pageName, field, type: 'CARD', noDrawer: ['CARD'] });
+
+        await page.pressConfirm();
+
+        assert.equal(page.state.drawerOpens, 0);
+        assert.equal(page.state.submits, 1);
+    });
+}

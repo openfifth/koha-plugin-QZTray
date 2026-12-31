@@ -30,6 +30,7 @@ use JSON qw( decode_json );
 use Koha::Encryption;
 use Koha::Exceptions;
 use Koha::Logger;
+use Koha::AuthorisedValues;
 use Koha::Cash::Registers;
 use Koha::Libraries;
 use Koha::Plugin::Com::OpenFifth::QZTray::Openings;
@@ -396,6 +397,12 @@ sub configure {
                 drawer_button          => _drawer_button_style( scalar $cgi->param('drawer_button') ),
                 record_drawer_openings => $cgi->param('record_drawer_openings') ? 1 : 0,
             );
+            # Kept as the types that don't open the drawer, so a new type does.
+            # A form without the list leaves the setting alone.
+            if ( my @known = $cgi->multi_param('known_payment_type') ) {
+                my %opens = map { $_ => 1 } $cgi->multi_param('drawer_payment_type');
+                $store{no_drawer_payment_types} = JSON::encode_json( [ grep { !$opens{$_} } @known ] );
+            }
             # Leave stored printers alone unless the admin changed one
             if ($changed) {
                 $store{register_printer_mappings} = JSON::encode_json($mappings);
@@ -472,6 +479,26 @@ sub report {
     return $self->output_html( $template->output() );
 }
 
+sub _no_drawer_payment_types {
+    my ($self) = @_;
+    my $types = eval { decode_json( $self->retrieve_data('no_drawer_payment_types') || '[]' ) };
+    return ref $types eq 'ARRAY' ? $types : [];
+}
+
+# The choices offered at a till, and whether each opens the drawer. Koha
+# leaves SIP types out of its dropdowns, and adds "Account credit" to refunds.
+sub _get_payment_type_view {
+    my ($self) = @_;
+
+    my %closed = map { $_ => 1 } @{ $self->_no_drawer_payment_types };
+    my @types  = map { { code => $_->authorised_value, label => $_->lib } }
+        grep { $_->authorised_value !~ /\ASIP\d\d\z/ }
+        Koha::AuthorisedValues->search( { category => 'PAYMENT_TYPE' }, { order_by => 'lib' } )->as_list;
+    push @types, { code => 'AC', label => 'Account credit (refunds)' };
+
+    return [ map { +{ %$_, opens => $closed{ $_->{code} } ? 0 : 1 } } @types ];
+}
+
 sub _drawer_button_style {
     my ($value) = @_;
     return ( $value // q{} ) =~ /\A(small|hidden)\z/ ? $1 : 'normal';
@@ -508,6 +535,7 @@ sub _output_configure {
         certificate_expires_soon => scalar $self->retrieve_data('certificate_expires_soon'),
         certificate_expired      => scalar $self->retrieve_data('certificate_expired'),
         tills                    => $self->_get_till_view,
+        payment_types            => $self->_get_payment_type_view,
         debug_mode               => scalar $self->retrieve_data('debug_mode') || 0,
         auto_submit_after_drawer => scalar $self->retrieve_data('auto_submit_after_drawer') || 0,
         availability_timeout_ms  => $self->_availability_timeout_ms,
@@ -660,6 +688,8 @@ sub _generate_qz_js {
     my $block_zero_sales = $self->retrieve_data('block_zero_sales') ? 1 : 0;
     my $drawer_button    = _drawer_button_style( scalar $self->retrieve_data('drawer_button') );
     my $record_openings  = $self->retrieve_data('record_drawer_openings') ? 1 : 0;
+    my $no_drawer_json =
+        $self->_escape_js_string( JSON::encode_json( $self->_no_drawer_payment_types ) );
 
     my $userenv = C4::Context->userenv;
     my $can_save_printer = $self->_can_save_printer( $userenv ? $userenv->{'id'} : undef );
@@ -701,6 +731,7 @@ window.qzConfig = {
     blockZeroSales: $block_zero_sales,
     drawerButton: '$drawer_button',
     recordOpenings: $record_openings,
+    noDrawerPaymentTypes: JSON.parse('$no_drawer_json'),
     availabilityTimeoutMs: $availability_timeout_ms,
     printerSupport: JSON.parse('$printer_support_json')
 };

@@ -285,6 +285,12 @@
                 return;
             }
 
+            // No drawer to wait for, so there is nothing left to confirm
+            if (!this._opensDrawer(buttonData)) {
+                buttonData.original.click();
+                return;
+            }
+
             // Try to acquire transaction lock
             if (!QZTransactionLock.lock()) {
                 console.warn('QZ Tray: Transaction already in progress, ignoring button click');
@@ -332,6 +338,25 @@
                     buttonData.drawer.disabled = false;
                     buttonData.drawer.value = buttonData.config.drawerButtonText;
                 });
+        },
+
+        /**
+         * Whether this transaction needs the drawer: it does unless staff have
+         * picked a payment type set not to open it, with no change to give.
+         */
+        _opensDrawer: function(buttonData) {
+            var form = buttonData.original.closest('form');
+            var type = form && form.querySelector(
+                'select[name="payment_type"], select[name="refund_type"], select[name="payout_type"]');
+            var closed = (window.qzConfig && window.qzConfig.noDrawerPaymentTypes) || [];
+            if (!type || closed.indexOf(type.value) === -1) {
+                return true;
+            }
+
+            var tendered = form.querySelector('[name="tendered"]');
+            var paid = form.querySelector('[name="paid"]');
+            var amount = function(field) { return Number(String(field.value).replace(/,/g, '')); };
+            return !!(tendered && paid) && amount(tendered) > amount(paid);
         },
 
         _isZeroTotal: function(config) {
