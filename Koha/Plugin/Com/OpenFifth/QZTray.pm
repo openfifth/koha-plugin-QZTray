@@ -64,7 +64,7 @@ eval {
 
 use Koha::Plugin::Com::OpenFifth::QZTray::Tills;
 
-our $VERSION         = '1.7.2';
+our $VERSION         = '1.8.0';
 our $MINIMUM_VERSION = "24.11.00";
 our $MAXIMUM_VERSION = "26.05.00";
 
