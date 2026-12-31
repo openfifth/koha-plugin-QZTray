@@ -12,6 +12,8 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-31
+
 ### Added
 
 - A choice of which payment types open the drawer, for payments, refunds and
@@ -262,7 +264,8 @@ along with the comparison links — do not edit the heading or the links by hand
 - Debug mode for troubleshooting
 - Integration with Koha POS payment workflows
 
-[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.7.2...v1.8.0
 [1.7.2]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/openfifth/koha-plugin-QZTray/compare/v1.7.0...v1.7.1
