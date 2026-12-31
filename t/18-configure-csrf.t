@@ -62,13 +62,20 @@ is( $saved->{redirected},                          1, 'POST op=cud-save is a sav
 is( scalar @{ $saved->{stored} },                  1, 'stored once' );
 is( $saved->{stored}[0]{auto_submit_after_drawer}, 1, 'with the submitted value' );
 
-is( $saved->{stored}[0]{block_zero_sales}, 0, 'zero sales are allowed if the option is left out' );
-is( run_configure( 'POST', 'op=cud-save&block_zero_sales=1' )->{stored}[0]{block_zero_sales}, 1, 'blocking is saved' );
-
-is( $saved->{stored}[0]{drawer_button}, 'normal', 'the button is shown if the option is left out' );
-is( run_configure( 'POST', 'op=cud-save&drawer_button=hidden' )->{stored}[0]{drawer_button}, 'hidden', 'hiding is saved' );
-is( run_configure( 'POST', 'op=cud-save&drawer_button=%3Cscript%3E' )->{stored}[0]{drawer_button},
-    'normal', 'an unknown button style is not stored' );
+# A form that leaves the newer options out keeps the safe behaviour
+is_deeply(
+    [ @{ $saved->{stored}[0] }{qw(block_zero_sales drawer_button record_drawer_openings)} ],
+    [ 0, 'normal', 0 ],
+    'missing options: zero sales allowed, button shown, nothing recorded'
+);
+my $chosen = run_configure( 'POST', 'op=cud-save&block_zero_sales=1&drawer_button=hidden&record_drawer_openings=1' );
+is_deeply(
+    [ @{ $chosen->{stored}[0] }{qw(block_zero_sales drawer_button record_drawer_openings)} ],
+    [ 1, 'hidden', 1 ],
+    'chosen options are saved'
+);
+my $odd = run_configure( 'POST', 'op=cud-save&drawer_button=%3Cscript%3E' );
+is( $odd->{stored}[0]{drawer_button}, 'normal', 'an unknown button style is not stored' );
 
 my $forgot = run_configure( 'POST', 'op=cud-forget%7CCPL%7C1%7Cpc1' );
 is_deeply( $forgot->{forgotten}, [ [ 'CPL', 1, 'pc1' ] ], 'POST op=cud-forget forgets that PC' );
@@ -78,7 +85,7 @@ my $repeated = run_configure( 'POST', 'op=cud-save&debug_mode=1&debug_mode=injec
 is_deeply(
     [ sort keys %{ $repeated->{stored}[0] } ],
     [ sort qw(debug_mode auto_submit_after_drawer availability_timeout_ms restrict_printer_saving
-            block_zero_sales drawer_button) ],
+            block_zero_sales drawer_button record_drawer_openings) ],
     'a repeated parameter adds no extra keys'
 );
 

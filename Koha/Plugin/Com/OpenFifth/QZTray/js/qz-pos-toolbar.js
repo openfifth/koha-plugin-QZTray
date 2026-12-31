@@ -168,10 +168,13 @@
                 console.log('QZ Tray: Opening drawer from POS toolbar');
             }
 
-            this.drawer.openDrawer()
-                .then(function() {
+            this.drawer.openForNoSale('button')
+                .then(function(record) {
                     if (window.qzConfig.debugMode) {
                         console.log('QZ Tray: Drawer opened successfully from toolbar');
+                    }
+                    if (record === 'failed') {
+                        self.drawer.messaging.showWarning('Cash drawer opened, but the opening may not have been recorded.');
                     }
                     self._resetButton(true);
                 })

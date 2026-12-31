@@ -710,9 +710,84 @@ test('settings page: browsers must not restore old dropdown values on reload', (
     assert.match(template, /<form[^>]*id="qz-config"[^>]*autocomplete="off"/);
 });
 
+// Openings with no payment: the drawer, then the record of it
+function noSale(config, failure) {
+    const made = setup({ config: Object.assign({ recordOpenings: 1 }, config) });
+    const { win, drawer } = made;
+    win.document.querySelector = (s) => (s === 'meta[name="csrf-token"]' ? { getAttribute: () => 'tok' } : null);
+    win.sent = [];
+    win.fetch = async (url, init) => {
+        win.sent.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+        return { ok: true };
+    };
+    drawer.openDrawer = async () => { if (failure) throw new Error(failure); };
+    return made;
+}
+
+test('opening: recorded after the drawer command, with the CSRF token', async () => {
+    const { win, drawer } = noSale();
+
+    assert.equal(await drawer.openForNoSale('button'), 'recorded');
+    assert.match(win.sent[0].url, /\/record-opening$/);
+    assert.equal(win.sent[0].headers['CSRF-TOKEN'], 'tok');
+    assert.deepEqual(win.sent[0].body, { register_id: '5', source: 'button', sent: true });
+});
+
+test('opening: nothing is sent when recording is off', async () => {
+    const { win, drawer } = noSale({ recordOpenings: 0 });
+
+    assert.equal(await drawer.openForNoSale('button'), 'off');
+    assert.equal(win.sent.length, 0);
+});
+
+test('opening: a failed drawer command is recorded as failed and still reported', async () => {
+    const { win, drawer } = noSale({}, 'Unable to find printer');
+
+    await assert.rejects(drawer.openForNoSale('zero_sale'), /Unable to find printer/);
+    assert.deepEqual(win.sent[0].body, { register_id: '5', source: 'zero_sale', sent: false });
+});
+
+for (const reason of ['PRINTER_SELECTION_CANCELLED', 'Operation already in progress']) {
+    test(`opening: "${reason}" is not an attempt, so is not recorded`, async () => {
+        const { win, drawer } = noSale({}, reason);
+
+        await assert.rejects(drawer.openForNoSale('button'));
+        assert.equal(win.sent.length, 0);
+    });
+}
+
+test('opening: a refused or unreachable server is reported, not thrown', async () => {
+    const { win, drawer } = noSale();
+
+    win.fetch = async () => ({ ok: false });
+    assert.equal(await drawer.openForNoSale('button'), 'failed');
+    win.fetch = async () => { throw new Error('offline'); };
+    assert.equal(await drawer.openForNoSale('button'), 'failed');
+});
+
+test('opening: with no register there is nothing to record against', async () => {
+    const { win, drawer } = noSale({ currentRegister: '' });
+
+    assert.equal(await drawer.openForNoSale('button'), 'failed');
+    assert.equal(win.sent.length, 0);
+});
+
+test('change printer: the test opening is recorded', async () => {
+    const { win, drawer } = noSale();
+    win.state.printers = TWO;
+    drawer.picker = { pick: async () => ({ printer: TWO[1], save: true }) };
+    drawer.auth = { setupSecurity() {} };
+    drawer.availability.ensureConnected = async () => {};
+    drawer._savePcPrinter = async () => true;
+
+    await drawer.changePrinter();
+
+    assert.equal(win.sent[0].body.source, 'printer');
+});
+
 function toolbar(config) {
     const { win, drawer } = setup({ config });
-    const el = () => ({ children: [], setAttribute() {}, addEventListener() {},
+    const el = () => ({ children: [], setAttribute() {}, addEventListener(type, fn) { this.onclick = fn; },
         appendChild(c) { this.children.push(c); }, insertBefore(c) { this.children.unshift(c); } });
     win.document.createElement = el;
     win.document.createTextNode = () => ({});
@@ -735,7 +810,23 @@ test('toolbar: with no buttons to show, none is added to the page', () => {
     assert.equal(added, 0);
 });
 
-test('toolbar: the button can be made small', () => {
-    const button = toolbar({ drawerButton: 'small' }).bar._createToolbarElement().children[0];
-    assert.equal(button.className, 'btn btn-link btn-sm');
-});
+for (const [style, expected] of [['normal', 'btn btn-default'], ['small', 'btn btn-link btn-sm']]) {
+    test(`toolbar: the ${style} button keeps its style, and records its openings`, async () => {
+        const { drawer, bar } = toolbar({ drawerButton: style });
+        const warnings = [];
+        const sources = [];
+        drawer.messaging = { showWarning: (m) => warnings.push(m) };
+        drawer.openForNoSale = async (source) => { sources.push(source); return 'failed'; };
+        const button = bar._createToolbarElement().children[0];
+        assert.equal(button.className, expected);
+
+        const timer = global.setTimeout;
+        bar.openDrawerButton = button;
+        button.onclick({ preventDefault() {} });
+        await new Promise((resolve) => timer(resolve, 2100));
+
+        assert.deepEqual(sources, ['button']);
+        assert.match(warnings[0], /may not have been recorded/);
+        assert.equal(button.className, expected);
+    });
+}

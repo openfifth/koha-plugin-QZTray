@@ -32,6 +32,7 @@ use Koha::Exceptions;
 use Koha::Logger;
 use Koha::Cash::Registers;
 use Koha::Libraries;
+use Koha::Plugin::Com::OpenFifth::QZTray::Openings;
 use Try::Tiny;
 
 # Bounds for the QZ availability-probe timeout (ms), configurable per install
@@ -391,8 +392,9 @@ sub configure {
                 availability_timeout_ms  => $availability_timeout_ms,
                 restrict_printer_saving  => $cgi->param('restrict_printer_saving') ? 1 : 0,
                 # Each of these defaults to the old behaviour if left out
-                block_zero_sales => $cgi->param('block_zero_sales') ? 1 : 0,
-                drawer_button    => _drawer_button_style( scalar $cgi->param('drawer_button') ),
+                block_zero_sales       => $cgi->param('block_zero_sales') ? 1 : 0,
+                drawer_button          => _drawer_button_style( scalar $cgi->param('drawer_button') ),
+                record_drawer_openings => $cgi->param('record_drawer_openings') ? 1 : 0,
             );
             # Leave stored printers alone unless the admin changed one
             if ($changed) {
@@ -443,6 +445,33 @@ sub configure {
     }
 }
 
+=head3 report
+
+The drawer openings recorded between two dates, by default the last 30 days.
+
+=cut
+
+sub report {
+    my ($self) = @_;
+    my $cgi = $self->{'cgi'};
+
+    my $date = sub {
+        my ( $value, $default ) = @_;
+        return ( $value // q{} ) =~ /\A\d{4}-\d{2}-\d{2}\z/ ? $value : $default;
+    };
+    my $to   = $date->( scalar $cgi->param('to'), dt_from_string()->ymd );
+    my $from = $date->( scalar $cgi->param('from'), dt_from_string()->subtract( days => 30 )->ymd );
+
+    my $template = $self->get_template( { file => 'templates/report.tt' } );
+    $template->param(
+        from      => $from,
+        to        => $to,
+        openings  => Koha::Plugin::Com::OpenFifth::QZTray::Openings::list( $from, $to ),
+        recording => scalar $self->retrieve_data('record_drawer_openings') || 0,
+    );
+    return $self->output_html( $template->output() );
+}
+
 sub _drawer_button_style {
     my ($value) = @_;
     return ( $value // q{} ) =~ /\A(small|hidden)\z/ ? $1 : 'normal';
@@ -485,6 +514,7 @@ sub _output_configure {
         restrict_printer_saving  => scalar $self->retrieve_data('restrict_printer_saving') || 0,
         block_zero_sales         => scalar $self->retrieve_data('block_zero_sales') || 0,
         drawer_button            => _drawer_button_style( scalar $self->retrieve_data('drawer_button') ),
+        record_drawer_openings   => scalar $self->retrieve_data('record_drawer_openings') || 0,
         plugin_version           => $VERSION,
         openssl_available        => $openssl_available,
         dependency_warning       => $openssl_available ? 0 : 1,
@@ -629,6 +659,7 @@ sub _generate_qz_js {
     my $availability_timeout_ms = $self->_availability_timeout_ms;
     my $block_zero_sales = $self->retrieve_data('block_zero_sales') ? 1 : 0;
     my $drawer_button    = _drawer_button_style( scalar $self->retrieve_data('drawer_button') );
+    my $record_openings  = $self->retrieve_data('record_drawer_openings') ? 1 : 0;
 
     my $userenv = C4::Context->userenv;
     my $can_save_printer = $self->_can_save_printer( $userenv ? $userenv->{'id'} : undef );
@@ -669,6 +700,7 @@ window.qzConfig = {
     autoSubmitAfterDrawer: $auto_submit_after_drawer,
     blockZeroSales: $block_zero_sales,
     drawerButton: '$drawer_button',
+    recordOpenings: $record_openings,
     availabilityTimeoutMs: $availability_timeout_ms,
     printerSupport: JSON.parse('$printer_support_json')
 };

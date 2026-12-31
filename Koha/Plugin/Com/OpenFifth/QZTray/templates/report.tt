@@ -1,0 +1,60 @@
+[% USE Koha %]
+[% USE KohaDates %]
+[% PROCESS 'i18n.inc' %]
+[% SET method = 'report' %]
+[% SET plugin_title = t("Cash drawer openings") %]
+[% WRAPPER 'wrapper-staff-tool-plugin.inc' %]
+
+<h1>Cash drawer openings</h1>
+<p>Times the drawer was opened without a payment. "Command sent" means the printer accepted the command: it cannot confirm that the drawer opened.</p>
+
+[% IF !recording %]
+    <div class="alert alert-info">Recording is turned off. Turn it on in the plugin's configuration.</div>
+[% END %]
+
+<form method="get" action="/cgi-bin/koha/plugins/run.pl">
+    <input type="hidden" name="class" value="[% CLASS | html %]" />
+    <input type="hidden" name="method" value="[% METHOD | html %]" />
+    <label for="from">From: </label>
+    <input type="date" id="from" name="from" value="[% from | html %]" />
+    <label for="to">To: </label>
+    <input type="date" id="to" name="to" value="[% to | html %]" />
+    <input type="submit" class="btn btn-primary" value="Show" />
+</form>
+
+[% IF openings.size %]
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Date and time</th>
+                <th>Library</th>
+                <th>Cash register</th>
+                <th>Staff member</th>
+                <th>Opened by</th>
+                <th>Result</th>
+            </tr>
+        </thead>
+        <tbody>
+            [% FOREACH opening IN openings %]
+                <tr>
+                    <td>[% opening.timestamp | $KohaDates with_hours => 1 %]</td>
+                    <td>[% opening.library | html %]</td>
+                    <td>[% opening.register | html %]</td>
+                    <td>[% opening.staff | html %]</td>
+                    <td>
+                        [% SWITCH opening.source %]
+                        [% CASE 'button' %]"Open cash drawer" button
+                        [% CASE 'zero_sale' %]Zero-total sale
+                        [% CASE 'printer' %]"Change printer" test
+                        [% END %]
+                    </td>
+                    <td>[% IF opening.sent %]Command sent[% ELSE %]Failed[% END %]</td>
+                </tr>
+            [% END %]
+        </tbody>
+    </table>
+[% ELSE %]
+    <div class="alert alert-info">No openings were recorded between these dates.</div>
+[% END %]
+
+[% END %]

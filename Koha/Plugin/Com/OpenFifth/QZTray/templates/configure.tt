@@ -108,6 +108,11 @@
                                         <div class="hint">On the Point of sale page. Custom CSS that hides the button overrides this.</div>
                                     </li>
                                     <li>
+                                        <label for="record_drawer_openings">Record openings without a payment: </label>
+                                        <input type="checkbox" id="record_drawer_openings" name="record_drawer_openings" value="1" [% IF record_drawer_openings %]checked="checked"[% END %] />
+                                        <div class="hint">Notes who opened the drawer, at which register and when. Totals and cashups are not affected. See the plugin's report.</div>
+                                    </li>
+                                    <li>
                                         <label for="restrict_printer_saving">Only supervisors can save printer choices: </label>
                                         <input type="checkbox" id="restrict_printer_saving" name="restrict_printer_saving" value="1" [% IF restrict_printer_saving %]checked="checked"[% END %] />
                                         <div class="hint">Supervisors are staff who can add and remove cash registers or configure plugins. Only they can remember or change the printer at a till.</div>

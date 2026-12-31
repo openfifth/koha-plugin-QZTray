@@ -14,9 +14,13 @@ along with the comparison links — do not edit the heading or the links by hand
 
 ### Added
 
+- A "Block zero-total sales" setting, off by default.
 - An "Open cash drawer" button setting: Normal, Small or Hidden. It replaces
   custom CSS used to hide the button.
-- A "Block zero-total sales" setting, off by default.
+- A "Record openings without a payment" setting, off by default, and a report
+  of the openings recorded: who, which register, when and what opened the
+  drawer. Each is a cash register action with no amount, so totals and cashups
+  are unaffected.
 
 ## [1.7.2] - 2026-12-31
 

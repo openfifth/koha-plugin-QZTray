@@ -75,6 +75,8 @@ The configuration page has two tabs.
   items, is always stopped. When on, every zero total is stopped.
 - **"Open cash drawer" button**: Normal, Small or Hidden. Remove any custom CSS
   that hides the button, as it overrides this.
+- **Record openings without a payment** (off by default): see
+  [Drawer openings](#drawer-openings).
 - **Only supervisors can save printer choices** (off by default): limits
   remembering and changing the printer at a till to staff with the "Add and
   remove cash registers" or "Configure plugins" permission.
@@ -106,11 +108,24 @@ are recorded at most every 15 minutes.
 Upgrading from 1.4.0 or earlier discards the discovery and diagnostic history,
 which cannot be assigned to a PC. Saved printer settings are kept.
 
+### Drawer openings
+
+With "Record openings without a payment" on, the plugin adds a cash register
+action with no amount for each use of "Open cash drawer", each zero-total sale
+and each "Change printer" test opening. It notes the staff member, register and
+time. Totals and cashups are unaffected. See them in the plugin's report
+(Actions → Run report next to QZ Tray Integration).
+
+A record means the printer was sent the command: nothing can tell whether the
+drawer opened. The drawer is opened first, so a failure to record never stops
+staff. Koha deletes these records if the cash register, or the staff member's
+record, is deleted. Payments, cashups and refunds are not recorded here.
+
 ### Permissions
 
 - Configuring the plugin needs Koha's permission to configure plugins.
 - Tills need only a staff login with `catalogue` permission to use the plugin's
-  API.
+  API. Recording an opening also needs `cash_management: takepayment`.
 - Taking payments, cashups and refunds need Koha's own `cash_management`
   permissions, as they do without the plugin.
 

@@ -38,10 +38,11 @@ function element() {
  * @param {string}  opts.tendered   value of the POS "Amount being paid" field
  * @param {number}  opts.items      number of lines in the POS sale
  * @param {boolean} opts.block      the "block zero-total sales" setting
+ * @param {string}  opts.record     what recording an opening comes to
  */
 function setup(opts) {
-    opts = Object.assign({ page: 'pos/pay.pl', autoSubmit: false, inForm: true, total: '1.50', tendered: '0', items: 1, block: false }, opts);
-    const state = { drawerOpens: 0, submits: 0, warnings: [], successes: [], valid: true,
+    opts = Object.assign({ page: 'pos/pay.pl', autoSubmit: false, inForm: true, total: '1.50', tendered: '0', items: 1, block: false, record: 'off' }, opts);
+    const state = { drawerOpens: 0, sources: [], submits: 0, warnings: [], successes: [], valid: true,
         total: opts.total, items: opts.items, drawerError: null };
     const tendered = { value: opts.tendered };
     // Koha's DataTable of the items being sold
@@ -97,6 +98,10 @@ function setup(opts) {
         openDrawer: () => {
             state.drawerOpens++;
             return state.drawerError ? Promise.reject(state.drawerError) : Promise.resolve();
+        },
+        openForNoSale: (source) => {
+            state.sources.push(source);
+            return drawer.openDrawer().then(() => opts.record);
         }
     };
     const detector = new win.QZPageDetector();
@@ -171,6 +176,22 @@ for (const autoSubmit of [true, false]) {
         assert.equal(page.tendered.value, '');
         assert.match(page.state.successes[0], /Nothing was recorded/);
         assert.deepEqual(page.buttons(), { confirm: true, commit: false });
+    });
+}
+
+for (const [record, list, message] of [
+    ['off', 'successes', /Nothing was recorded/],
+    ['recorded', 'successes', /opening was recorded/],
+    ['failed', 'warnings', /may not have been recorded/]
+]) {
+    test(`a zero sale reports that recording was "${record}"`, async () => {
+        const page = setup({ total: '0.00', record });
+
+        await page.pressConfirm();
+
+        assert.deepEqual(page.state.sources, ['zero_sale']);
+        assert.equal(page.state.items, 0);
+        assert.match(page.state[list][0], message);
     });
 }
 

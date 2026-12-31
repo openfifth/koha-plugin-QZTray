@@ -4,6 +4,9 @@ use Modern::Perl;
 use Mojo::Base 'Mojolicious::Controller';
 use Try::Tiny;
 use MIME::Base64;
+use C4::Auth ();
+use Koha::Token;
+use Koha::Plugin::Com::OpenFifth::QZTray::Openings;
 
 # Optional dependency - gracefully handle missing OpenSSL modules, same guard
 # as QZTray.pm. Needed at runtime for RSA signing only; a hard, unconditional
@@ -419,6 +422,60 @@ sub setPcPrinter {
                 error_code => 'SET_PC_PRINTER_FAILED'
             },
             status => 500
+        );
+    };
+}
+
+=head3 recordOpening
+
+Record that the drawer was opened without a payment. Staff and library come
+from the session, never the request. Koha checks no CSRF token on API routes,
+so it is checked here.
+
+=cut
+
+sub recordOpening {
+    my $c = shift->openapi->valid_input or return;
+
+    return try {
+        my $session_id = $c->cookie('CGISESSID');
+        unless (
+            Koha::Token->new->check_csrf( { session_id => $session_id, token => $c->req->headers->header('CSRF-TOKEN') } )
+            )
+        {
+            return $c->render(
+                status => 403,
+                json   => { error => 'Wrong CSRF token', error_code => 'WRONG_CSRF_TOKEN' }
+            );
+        }
+
+        my $body     = $c->validation->param('body');
+        my $recorded = Koha::Plugin::Com::OpenFifth::QZTray::Openings::record(
+            {
+                register_id => $body->{register_id},
+                source      => $body->{source},
+                sent        => $body->{sent},
+                branch      => C4::Auth::get_session($session_id)->param('branch'),
+                manager_id  => $c->stash('koha.user')->borrowernumber,
+            }
+        );
+        unless ($recorded) {
+            return $c->render(
+                status => 400,
+                json   => { error => 'Not a cash register of this library', error_code => 'INVALID_REGISTER' }
+            );
+        }
+
+        return $c->render( status => 201, json => { status => 'recorded' } );
+    } catch {
+        Koha::Plugin::Com::OpenFifth::QZTray->new()->_log_event(
+            'error',
+            'Error recording a drawer opening',
+            { error => "$_", action => 'recordOpening', endpoint => '/record-opening' }
+        );
+        return $c->render(
+            status => 500,
+            json   => { error => 'Failed to record the opening', error_code => 'RECORD_OPENING_FAILED' }
         );
     };
 }

@@ -374,13 +374,19 @@
 
             buttonData.drawer.disabled = true;
 
-            this.drawer.openDrawer()
-                .then(function() {
+            this.drawer.openForNoSale('zero_sale')
+                .then(function(record) {
                     // Empty the sale as Koha does after a payment. Redrawing
                     // the table resets the total and the change
                     document.querySelector(config.tenderedSelector).value = '';
                     sale.clear().draw();
-                    messaging.showSuccess('Cash drawer opened. Nothing was recorded.');
+                    if (record === 'failed') {
+                        messaging.showWarning('Cash drawer opened, but the opening may not have been recorded.');
+                    } else {
+                        messaging.showSuccess(record === 'recorded'
+                            ? 'Cash drawer opened. No payment was taken; the opening was recorded.'
+                            : 'Cash drawer opened. Nothing was recorded.');
+                    }
                 })
                 .catch(function(error) {
                     console.error('QZ Tray: Drawer operation failed:', error);

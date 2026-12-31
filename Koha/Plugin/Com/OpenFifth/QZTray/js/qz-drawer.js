@@ -7,6 +7,7 @@
     'use strict';
 
     var HOSTNAME_TIMEOUT_MS = 2000;
+    var RECORD_TIMEOUT_MS = 5000;
 
     function QZDrawer(config, messaging, auth, availability, picker) {
         this.config = config;
@@ -184,6 +185,65 @@
                         self.operationInProgress = false;
                     }, 500);
                 });
+        },
+
+        /**
+         * Open the drawer with no payment to go with it, and record that.
+         * Resolves to 'recorded', 'failed' (to record) or 'off'; rejects if
+         * the drawer command fails, having recorded the failure.
+         */
+        openForNoSale: function(source) {
+            var self = this;
+            return this.openDrawer().then(function() {
+                return self._recordOpening(source, true);
+            }, function(error) {
+                // Neither of these got as far as trying the drawer
+                var reason = error && error.message;
+                if (reason === 'PRINTER_SELECTION_CANCELLED' || reason === 'Operation already in progress') {
+                    throw error;
+                }
+                return self._recordOpening(source, false).then(function() { throw error; });
+            });
+        },
+
+        // Never rejects, and never holds up the till for long
+        _recordOpening: function(source, sent) {
+            if (!window.qzConfig.recordOpenings) {
+                return Promise.resolve('off');
+            }
+            var registerId = this.config.getCurrentRegister();
+            if (!registerId) {
+                return Promise.resolve('failed');
+            }
+
+            var meta = window.document.querySelector('meta[name="csrf-token"]');
+            var url = this.config.getApiUrl('/record-opening');
+            var timer;
+            var request = Promise.resolve().then(function() {
+                return window.fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'CSRF-TOKEN': meta ? meta.getAttribute('content') : ''
+                    },
+                    credentials: 'same-origin',
+                    keepalive: true, // finish even if staff leave the page
+                    body: JSON.stringify({ register_id: String(registerId), source: source, sent: sent })
+                });
+            });
+            var timeout = new Promise(function(resolve) {
+                timer = setTimeout(function() { resolve({ ok: false }); }, RECORD_TIMEOUT_MS);
+            });
+
+            return Promise.race([request, timeout]).then(function(response) {
+                clearTimeout(timer);
+                return response.ok ? 'recorded' : 'failed';
+            }, function(error) {
+                clearTimeout(timer);
+                console.error('QZ Tray: Could not record the drawer opening:', error);
+                return 'failed';
+            });
         },
 
         /**
@@ -462,7 +522,14 @@
                 })
                 .then(function(saved) {
                     done();
-                    return saved ? self.openDrawer() : undefined;
+                    if (!saved) {
+                        return undefined;
+                    }
+                    return self.openForNoSale('printer').then(function(record) {
+                        if (record === 'failed') {
+                            self.messaging.showWarning('The drawer opening may not have been recorded.');
+                        }
+                    });
                 }, function(error) {
                     done();
                     throw error;
