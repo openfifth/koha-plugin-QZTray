@@ -63,7 +63,7 @@ eval {
 
 use Koha::Plugin::Com::OpenFifth::QZTray::Tills;
 
-our $VERSION         = '1.7.1';
+our $VERSION         = '1.7.2';
 our $MINIMUM_VERSION = "24.11.00";
 our $MAXIMUM_VERSION = "26.05.00";
 
@@ -72,7 +72,7 @@ our $metadata = {
     author          => 'OpenFifth',
     description     => 'QZ Tray printing integration for Koha. Licensed under AGPL-3.0-or-later.',
     date_authored   => '2025-01-31',
-    date_updated    => '2026-12-23',
+    date_updated    => '2026-12-31',
     minimum_version => $MINIMUM_VERSION,
     maximum_version => $MAXIMUM_VERSION,
     version         => $VERSION,
